@@ -1,0 +1,289 @@
+{
+  "info": {
+    "name": "КГЭУ РИС — слоты консультаций (учебная коллекция ЛР8)",
+    "description": "Импортировать в Postman/Insomnia. Проект «Запись на консультацию»: POST создаёт слот (201), ошибки валидации — 400, неизвестный id — 404, нарушение правил процесса — 409. Данные в памяти: после перезапуска сервера коллекцию начинают с запроса 01. Базовый URL: http://localhost:5000.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "resource", "value": "slots" }
+  ],
+  "item": [
+    {
+      "name": "01 POST create — 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dateTime\": \"2026-11-20T14:00:00\",\n  \"disciplineId\": 1,\n  \"teacherId\": 1\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}",
+        "description": "Успешное создание: сервер сам задаёт id, number (CON-2026-001) и status: New."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('есть id, number, status New', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.id).to.be.a('number');",
+              "  pm.expect(b.number).to.match(/^CON-\\d{4}-\\d{3}$/);",
+              "  pm.expect(b.status).to.eql('New');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 POST invalid discipline — 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dateTime\": \"2026-11-20T14:00:00\",\n  \"disciplineId\": 0,\n  \"teacherId\": 1\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}",
+        "description": "Пустая дисциплина запрещена (требование ТЗ №10) — 400."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 POST past dateTime — 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dateTime\": \"2020-01-01T10:00:00\",\n  \"disciplineId\": 1,\n  \"teacherId\": 1\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}",
+        "description": "Консультация не может быть в прошлом — 400."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 GET list — 200",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{resource}}",
+        "description": "Список слотов; пустой список — тоже 200 и []."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('массив', () => pm.expect(pm.response.json()).to.be.an('array'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 GET by id — 200",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{resource}}/1"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 GET unknown id — 404",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/{{resource}}/999999"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404 Not Found', () => pm.response.to.have.status(404));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 PATCH student — 200",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentId\": 3\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}/1/student",
+        "description": "Запись студента на свободный слот: статус New → InProgress, studentId привязан."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('статус InProgress и studentId', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.status).to.eql('InProgress');",
+              "  pm.expect(b.studentId).to.eql(3);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 PATCH student on busy slot — 409",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"studentId\": 4\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}/1/student",
+        "description": "Требование ТЗ №9: на занятый слот записаться нельзя — 409, а не 400."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 PATCH status InProgress directly — 409",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"InProgress\"\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}/1/status",
+        "description": "Правило процесса: InProgress задаётся только через PATCH /{id}/student — 409."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 PATCH status Closed — 200",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"Closed\"\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}/1/status",
+        "description": "Преподаватель отметил консультацию проведённой (для записанного слота)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('статус Closed', () => pm.expect(pm.response.json().status).to.eql('Closed'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 PATCH final status again — 409",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"New\"\n}"
+        },
+        "url": "{{baseUrl}}/api/{{resource}}/1/status",
+        "description": "Closed — конечный статус, переходов нет — 409."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    }
+  ]
+}
