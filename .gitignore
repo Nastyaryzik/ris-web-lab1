@@ -1,0 +1,17 @@
+# Node / Vite
+node_modules/
+dist/
+.DS_Store
+
+# Локальные переменные окружения (пример коммитим, сам файл — нет)
+frontend/.env
+
+# .NET
+**/bin/
+**/obj/
+*.user
+.vs/
+
+# IDE и прочее
+.idea/
+*.swp
