@@ -17,10 +17,16 @@ public class EfSlotStore : ISlotStore
 
     public Slot Add(Slot slot)
     {
+        // number уникален и обязателен, поэтому нельзя сначала вставлять пустую строку,
+        // а затем менять её: второй INSERT с пустым number нарушил бы UNIQUE.
+        using var transaction = _db.Database.BeginTransaction();
+        slot.Number = $"TMP-{Guid.NewGuid():N}"[..32];
         _db.Slots.Add(slot);
         _db.SaveChanges();
+
         slot.Number = $"CON-{slot.DateTime.Year}-{slot.Id:D3}";
         _db.SaveChanges();
+        transaction.Commit();
         return slot;
     }
 
