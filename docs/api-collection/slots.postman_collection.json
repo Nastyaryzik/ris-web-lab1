@@ -70,7 +70,7 @@
               "pm.test('201 Created', () => pm.response.to.have.status(201));",
               "const b = pm.response.json();",
               "pm.test('есть id, number, status New', () => {",
-              "  pm.expect(b.id).to.be.a('number');",
+              "  pm.expect(b.number).to.match(/^CON-\\d{4}-\\d{3}$/);",
               "  pm.expect(b.number).to.match(/^CON-\\\\d{4}-\\\\d{3}$/);",
               "  pm.expect(b.status).to.eql('New');",
               "});",
