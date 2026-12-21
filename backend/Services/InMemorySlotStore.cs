@@ -2,10 +2,6 @@ namespace backend.Services;
 
 using backend.Models;
 
-/// <summary>
-/// Учебное хранилище в памяти: после перезапуска сервера данные пропадают
-/// (это ограничение ЛР7–8, записано в README). Потокобезопасность — через lock.
-/// </summary>
 public class InMemorySlotStore : ISlotStore
 {
     private readonly List<Slot> _slots = new();
@@ -14,17 +10,15 @@ public class InMemorySlotStore : ISlotStore
 
     public IReadOnlyList<Slot> GetAll()
     {
-        lock (_lock)
-        {
-            return _slots.ToList();
-        }
+        lock (_lock) return _slots.Select(Clone).ToList();
     }
 
     public Slot? GetById(int id)
     {
         lock (_lock)
         {
-            return _slots.FirstOrDefault(s => s.Id == id);
+            var slot = _slots.FirstOrDefault(item => item.Id == id);
+            return slot is null ? null : Clone(slot);
         }
     }
 
@@ -33,14 +27,45 @@ public class InMemorySlotStore : ISlotStore
         lock (_lock)
         {
             slot.Id = _nextId++;
-            _slots.Add(slot);
+            _slots.Add(Clone(slot));
             return slot;
         }
     }
 
-    // Список хранит те же объекты, что получил сервис, — изменения уже в нём.
     public Slot Update(Slot slot)
     {
-        return slot;
+        lock (_lock)
+        {
+            var index = _slots.FindIndex(item => item.Id == slot.Id);
+            if (index < 0) throw new InvalidOperationException("Слот больше не существует");
+            _slots[index] = Clone(slot);
+            return slot;
+        }
     }
+
+    public bool TryBook(int id, int studentId)
+    {
+        lock (_lock)
+        {
+            var slot = _slots.FirstOrDefault(item => item.Id == id);
+            if (slot is null || slot.Status != "New" || slot.StudentId is not null)
+                return false;
+
+            slot.StudentId = studentId;
+            slot.Status = "InProgress";
+            return true;
+        }
+    }
+
+    private static Slot Clone(Slot slot) => new()
+    {
+        Id = slot.Id,
+        Number = slot.Number,
+        DateTime = slot.DateTime,
+        Status = slot.Status,
+        DisciplineId = slot.DisciplineId,
+        TeacherId = slot.TeacherId,
+        StudentId = slot.StudentId,
+        CreatedAt = slot.CreatedAt
+    };
 }
