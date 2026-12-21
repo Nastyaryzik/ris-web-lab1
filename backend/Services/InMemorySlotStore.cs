@@ -27,7 +27,7 @@ public class InMemorySlotStore : ISlotStore
         lock (_lock)
         {
             slot.Id = _nextId++;
-            _slots.Add(Clone(slot));
+            _slots.Add(slot);
             return slot;
         }
     }
