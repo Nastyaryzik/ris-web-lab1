@@ -31,8 +31,8 @@ public class SlotService : ISlotService
     {
         if (actor.Role != RoleTeacher)
             throw new ForbiddenException("Слоты создаёт преподаватель");
-        if (request.DisciplineId <= 0)
-            throw new ValidationException("disciplineId: целое число больше нуля");
+        if (request.DisciplineId <= 0 || !_store.DisciplineExists(request.DisciplineId))
+            throw new ValidationException("disciplineId: выберите существующую дисциплину из справочника");
         if (request.DateTime is null)
             throw new ValidationException("dateTime: обязателен");
         if (request.DateTime.Value <= DateTime.Now)
