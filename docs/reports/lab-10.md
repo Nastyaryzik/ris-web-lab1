@@ -26,7 +26,7 @@ ASP.NET Core перестаёт хранить слоты в списке в п�
 |---|---|
 | `Slot.Id` | `id` |
 | `Slot.Number` | `number` |
-| `Slot.DateTime` | `starts_at` (поле API-контракта `dateTime`) |
+| `Slot.DateTime` | `starts_at` (`timestamptz`; API принимает ISO 8601 UTC) |
 | `Slot.Status` | `status` (CHECK четырёх статусов) |
 | `Slot.DisciplineId` | `discipline_id` |
 | `Slot.TeacherId` | `teacher_id` |
