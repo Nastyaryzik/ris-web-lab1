@@ -35,13 +35,21 @@ public class SlotService : ISlotService
             throw new ValidationException("disciplineId: выберите существующую дисциплину из справочника");
         if (request.DateTime is null)
             throw new ValidationException("dateTime: обязателен");
-        if (request.DateTime.Value <= DateTime.Now)
+        var startsAt = request.DateTime.Value.Kind switch
+        {
+            DateTimeKind.Utc => request.DateTime.Value,
+            DateTimeKind.Local => request.DateTime.Value.ToUniversalTime(),
+            // datetime-local не содержит часовой пояс; клиент отправляет ISO UTC (суффикс Z).
+            // Для старых клиентов без offset трактуем значение как UTC, чтобы Npgsql не получил Unspecified.
+            _ => DateTime.SpecifyKind(request.DateTime.Value, DateTimeKind.Utc)
+        };
+        if (startsAt <= DateTime.UtcNow)
             throw new ValidationException("dateTime: дата и время консультации должны быть в будущем");
 
         var slot = new Slot
         {
             Status = "New",
-            DateTime = request.DateTime.Value,
+            DateTime = startsAt,
             DisciplineId = request.DisciplineId,
             TeacherId = actor.Id,
             StudentId = null
