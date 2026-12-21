@@ -57,7 +57,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"dateTime\": \"2027-01-15T14:00:00\",\n  \"disciplineId\": 1\n}"
+          "raw": "{\n  \"dateTime\": \"2027-01-15T14:00:00Z\",\n  \"disciplineId\": 1\n}"
         },
         "url": "{{baseUrl}}/api/slots",
         "description": "Создать слот; id сохраняется в переменную slotId."
@@ -93,7 +93,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"dateTime\": \"2027-01-15T14:00:00\",\n  \"disciplineId\": 0\n}"
+          "raw": "{\n  \"dateTime\": \"2027-01-15T14:00:00Z\",\n  \"disciplineId\": 0\n}"
         },
         "url": "{{baseUrl}}/api/slots",
         "description": ""
