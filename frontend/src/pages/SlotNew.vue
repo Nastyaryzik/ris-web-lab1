@@ -51,7 +51,7 @@ async function onCreate() {
   formError.value = ''
   try {
     await createSlot({
-      dateTime: form.value.dateTime,
+      dateTime: new Date(form.value.dateTime).toISOString(),
       disciplineId: Number(form.value.disciplineId)
     })
     router.push('/')
