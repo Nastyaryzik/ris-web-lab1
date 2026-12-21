@@ -8,16 +8,12 @@ public class EfSlotStore : ISlotStore
 {
     private readonly AppDbContext _db;
 
-    public EfSlotStore(AppDbContext db)
-    {
-        _db = db;
-    }
+    public EfSlotStore(AppDbContext db) => _db = db;
 
     public IReadOnlyList<Slot> GetAll() =>
         _db.Slots.AsNoTracking().OrderBy(s => s.Id).ToList();
 
-    public Slot? GetById(int id) =>
-        _db.Slots.FirstOrDefault(s => s.Id == id);
+    public Slot? GetById(int id) => _db.Slots.FirstOrDefault(s => s.Id == id);
 
     public Slot Add(Slot slot)
     {
@@ -35,10 +31,12 @@ public class EfSlotStore : ISlotStore
         return slot;
     }
 
+    public bool DisciplineExists(int disciplineId) =>
+        _db.Disciplines.Any(discipline => discipline.Id == disciplineId);
+
     public bool TryBook(int id, int studentId)
     {
-        // UPDATE с условием выполняется одной SQL-командой.
-        // При двух одновременных запросах только один увидит status = New.
+        // Один условный UPDATE исключает двойную запись на один свободный слот.
         var changed = _db.Slots
             .Where(slot => slot.Id == id && slot.Status == "New" && slot.StudentId == null)
             .ExecuteUpdate(update => update
