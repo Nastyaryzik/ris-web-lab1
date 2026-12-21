@@ -43,6 +43,8 @@ public class InMemorySlotStore : ISlotStore
         }
     }
 
+    public bool DisciplineExists(int disciplineId) => disciplineId >= 1 && disciplineId <= 4;
+
     public bool TryBook(int id, int studentId)
     {
         lock (_lock)
