@@ -43,10 +43,10 @@ dotnet run
 |---|---|---|---|
 | `POST /api/slots` | 201 | 400, 401, 403 | создать слот (тело: `dateTime`, `disciplineId`; преподаватель берётся из сессии) |
 | `GET /api/disciplines` | 200 | 401 | получить справочник дисциплин для формы и фильтра |
-| `GET /api/slots` | 200 (массив или `[]`) | — | список слотов |
-| `GET /api/slots/{id}` | 200 | 404 | один слот |
-| `PATCH /api/slots/{id}/student` | 200 | 404, 409 | записать студента (`{"studentId": 3}`) |
-| `PATCH /api/slots/{id}/status` | 200 | 404, 409 | сменить статус (`{"status": "Closed"}`) |
+| `GET /api/slots` | 200 (массив или `[]`) | 401 | список слотов текущего пользователя |
+| `GET /api/slots/{id}` | 200 | 401, 403, 404 | один доступный пользователю слот |
+| `PATCH /api/slots/{id}/student` | 200 | 401, 403, 404, 409 | текущий студент записывается на слот (`studentId` берётся из сессии и проверяется сервером) |
+| `PATCH /api/slots/{id}/status` | 200 | 401, 403, 404, 409 | сменить статус с проверкой роли и владельца (`{"status": "Closed"}`) |
 
 Статусы: `New` (свободен) → `InProgress` (записан студент) → `Closed`
 (проведена) / `Cancelled` (отменён); `InProgress → New` — студент отменил
@@ -54,7 +54,7 @@ dotnet run
 `/student` (иначе `409`). `DELETE` на курсе не используется.
 
 Коллекция запросов: `docs/api-collection/slots.postman_collection.json`
-(импортировать в Postman; сначала выполните вход преподавателя, затем студента и снова преподавателя — cookie сохраняется в Cookie Jar; slotId создаётся автоматически).
+(19 запросов; коллекция сама рассчитывает дату на неделю вперёд, получает `studentId` из ответа входа и проверяет 201/400/401/403/404/409. Cookie сохраняется в Cookie Jar).
 
 Ограничения именно этапа ЛР8 (до ЛР10):
 
@@ -68,11 +68,17 @@ dotnet run
 четырьмя статусами), `queries.sql` (фильтр, сортировка, JOIN, GROUP BY,
 проверка CHECK).
 
+**Важно: SQL-сценарий ЛР9 и EF Core используют разные пустые базы.** Не запускайте
+`schema.sql` в базе API перед миграциями: скрипт создаёт те же таблицы, и EF Core
+не сможет применить InitialCreate поверх уже созданной схемы.
+
+Для отдельной демонстрации SQL-скриптов ЛР9:
+
 ```bash
-createdb consultation_slots
-psql -d consultation_slots -f db/schema.sql
-psql -d consultation_slots -f db/seed.sql
-psql -d consultation_slots -f db/queries.sql
+createdb consultation_slots_lab9
+psql -d consultation_slots_lab9 -f db/schema.sql
+psql -d consultation_slots_lab9 -f db/seed.sql
+psql -d consultation_slots_lab9 -f db/queries.sql
 ```
 
 Пароль БД вводится интерактивно или задаётся локально — в Git его нет.
@@ -95,14 +101,17 @@ cd backend
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=consultation_slots;Username=postgres;Password=ВАШ_ПАРОЛЬ"
 ```
 
-Создание и применение миграций:
+Создание базы для API и применение уже существующей миграции:
 
 ```bash
+createdb consultation_slots
 cd backend
-dotnet ef migrations add InitialCreate   # уже создана, лежит в Migrations/
-dotnet ef database update                # применить на своей машине
+dotnet ef database update
 dotnet run
 ```
+
+Миграция `InitialCreate` уже находится в `backend/Migrations/`; повторно
+создавать её командой `migrations add` не нужно.
 
 Рестарт-тест: создать слот через POST → записать `id`/`number` → Ctrl+C →
 `dotnet run` → `GET /api/slots/{id}` возвращает ту же запись. В БД:
@@ -155,4 +164,4 @@ dotnet restore
 dotnet build --no-restore
 ```
 
-Автоматическая проверка этих двух сборок запускается GitHub Actions при push и Pull Request.
+GitHub Actions при push и Pull Request собирает Vue и ASP.NET Core. Backend job также поднимает временную PostgreSQL, применяет миграцию и выполняет smoke-проверки API: вход, создание, запись, отмена, 401/403/409, CORS и сохранение записи после перезапуска API.
