@@ -123,6 +123,15 @@ jobs:
           test "$slot_id" != "null"
           echo "$slot_number" | grep -Eq '^CON-[0-9]{4}-[0-9]{3,}$'
           test "$(echo "$slot" | jq -r .status)" = "New"
+          test "$(echo "$slot" | jq -r .description)" = "<script>alert(1)</script>"
+          test "$(echo "$slot" | jq -r .endDateTime)" != "null"
+
+          # Некорректный интервал должен быть отклонён сервером.
+          code=$(curl -sS -o "$RUNNER_TEMP/invalid-range.json" -w '%{http_code}' \
+            -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\\"dateTime\\":\\"$future\\",\\"endDateTime\\":\\"$future\\",\\"description\\":\\"Тест\\",\\"disciplineId\\":1}" \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "400"
 
           # Проверяем справочник, валидацию и запрет для преподавателя назначать студента.
           curl -fsS -b "$COOKIE" http://127.0.0.1:5000/api/disciplines | jq -e 'length >= 1' >/dev/null
@@ -240,7 +249,7 @@ jobs:
           PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d consultation_slots_lab9 -f db/schema.sql
           PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d consultation_slots_lab9 -f db/seed.sql
           PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -f db/queries.sql > "$RUNNER_TEMP/lab9-queries.log" 2>&1 || true
-          grep -q 'slots_status_check' "$RUNNER_TEMP/lab9-queries.log"
+          grep -q 'slots_time_range_check' "$RUNNER_TEMP/lab9-queries.log"
           grep -q 'ROLLBACK' "$RUNNER_TEMP/lab9-queries.log"
           test "$(PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -Atc 'SELECT COUNT(*) FROM slots')" = "5"
           test "$(PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -Atc 'SELECT COUNT(DISTINCT status) FROM slots')" = "4"
