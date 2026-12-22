@@ -39,7 +39,7 @@ public class AppDbContext : DbContext
             entity.Property(s => s.Number).HasColumnName("number").IsRequired().HasMaxLength(32);
             entity.Property(s => s.DateTime).HasColumnName("starts_at").IsRequired();
             entity.Property(s => s.EndDateTime).HasColumnName("ends_at").IsRequired();
-            entity.Property(s => s.Description).HasColumnName("description").IsRequired().HasMaxLength(2000);
+            entity.Property(s => s.Description).HasColumnName("description").IsRequired().HasMaxLength(2000).HasDefaultValue("");
             entity.Property(s => s.Status).HasColumnName("status").IsRequired().HasMaxLength(20);
             entity.Property(s => s.DisciplineId).HasColumnName("discipline_id");
             entity.Property(s => s.TeacherId).HasColumnName("teacher_id");
