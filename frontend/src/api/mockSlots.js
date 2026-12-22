@@ -64,6 +64,13 @@ export async function getSlots() {
 // Мост для учебного флага force500 (демо отказа 500 в режиме mock).
 export async function bookSlot(id, studentId) {
   await delay(LATENCY_MS)
+  const user = getMockUser()
+  if (!user) {
+    return { ok: false, status: 401, data: { message: 'Войдите в систему, чтобы записаться на консультацию' } }
+  }
+  if (user.role !== 'Student' || studentId !== user.id) {
+    return { ok: false, status: 403, data: { message: 'Записаться можно только от имени текущего студента' } }
+  }
   if (mockFlags.force500) {
     return { ok: false, status: 500, data: { message: 'Учебная ошибка 500' } }
   }
@@ -81,6 +88,10 @@ export async function bookSlot(id, studentId) {
 
 export async function changeStatus(id, status) {
   await delay(LATENCY_MS)
+  const user = getMockUser()
+  if (!user) {
+    return { ok: false, status: 401, data: { message: 'Войдите в систему, чтобы изменить слот' } }
+  }
   if (mockFlags.force500) {
     return { ok: false, status: 500, data: { message: 'Учебная ошибка 500' } }
   }
@@ -88,11 +99,24 @@ export async function changeStatus(id, status) {
   if (!slot) {
     return { ok: false, status: 404, data: { message: `Слот ${id} не найден` } }
   }
+  if (user.role === 'Teacher' && slot.teacherId !== user.id) {
+    return { ok: false, status: 403, data: { message: 'Преподаватель меняет статус только своих слотов' } }
+  }
+  if (user.role === 'Student') {
+    if (slot.studentId !== user.id || status !== 'New') {
+      return { ok: false, status: 403, data: { message: 'Студент может отменить только собственную запись' } }
+    }
+  } else if (user.role !== 'Teacher') {
+    return { ok: false, status: 403, data: { message: 'Роль не позволяет менять статус слота' } }
+  }
   const allowed = {
     New: ['Cancelled'],
     InProgress: ['Closed', 'Cancelled', 'New'],
     Closed: [],
     Cancelled: []
+  }
+  if (status === 'InProgress') {
+    return { ok: false, status: 409, data: { message: 'Статус InProgress задаётся только через запись студента' } }
   }
   if (!allowed[slot.status].includes(status)) {
     return { ok: false, status: 409, data: { message: `Переход ${slot.status} → ${status} запрещён правилами процесса` } }
