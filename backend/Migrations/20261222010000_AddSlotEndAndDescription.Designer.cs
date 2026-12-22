@@ -113,7 +113,8 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
-                        .HasColumnName("description");
+                        .HasColumnName("description")
+                        .HasDefaultValue("");
 
                     b.Property<DateTime>("EndDateTime")
                         .HasColumnType("timestamp with time zone")
