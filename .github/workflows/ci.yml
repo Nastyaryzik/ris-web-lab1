@@ -72,6 +72,7 @@ jobs:
           COOKIE="$RUNNER_TEMP/cookies.txt"
           API_LOG="$RUNNER_TEMP/api.log"
           API_PID=""
+          touch "$COOKIE"
 
           start_api() {
             dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5000 > "$API_LOG" 2>&1 &
