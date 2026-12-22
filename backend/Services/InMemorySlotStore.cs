@@ -50,9 +50,7 @@ public class InMemorySlotStore : ISlotStore
         lock (_lock)
         {
             var slot = _slots.FirstOrDefault(item => item.Id == id);
-            if (slot is null || slot.Status != "New" || slot.StudentId is not null)
-                return false;
-
+            if (slot is null || slot.Status != "New" || slot.StudentId is not null) return false;
             slot.StudentId = studentId;
             slot.Status = "InProgress";
             return true;
@@ -64,6 +62,8 @@ public class InMemorySlotStore : ISlotStore
         Id = slot.Id,
         Number = slot.Number,
         DateTime = slot.DateTime,
+        EndDateTime = slot.EndDateTime,
+        Description = slot.Description,
         Status = slot.Status,
         DisciplineId = slot.DisciplineId,
         TeacherId = slot.TeacherId,
