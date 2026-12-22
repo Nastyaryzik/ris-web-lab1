@@ -8,7 +8,7 @@ const router = useRouter()
 const disciplines = ref([])
 const loadingDisciplines = ref(true)
 const disciplineError = ref('')
-const form = ref({ dateTime: '', disciplineId: '' })
+const form = ref({ dateTime: '', endDateTime: '', description: '', disciplineId: '' })
 const errors = ref({})
 const formError = ref('')
 const isSubmitting = ref(false)
@@ -27,12 +27,25 @@ onMounted(async () => {
 
 function validate() {
   const next = {}
-  const date = new Date(form.value.dateTime)
+  const start = new Date(form.value.dateTime)
+  const end = new Date(form.value.endDateTime)
 
-  if (!form.value.dateTime || Number.isNaN(date.getTime())) {
-    next.dateTime = 'Укажите дату и время консультации.'
-  } else if (date.getTime() <= Date.now()) {
-    next.dateTime = 'Дата и время должны быть в будущем.'
+  if (!form.value.dateTime || Number.isNaN(start.getTime())) {
+    next.dateTime = 'Укажите дату и время начала консультации.'
+  } else if (start.getTime() <= Date.now()) {
+    next.dateTime = 'Начало консультации должно быть в будущем.'
+  }
+
+  if (!form.value.endDateTime || Number.isNaN(end.getTime())) {
+    next.endDateTime = 'Укажите дату и время окончания консультации.'
+  } else if (!Number.isNaN(start.getTime()) && end.getTime() <= start.getTime()) {
+    next.endDateTime = 'Окончание должно быть позже начала.'
+  }
+
+  if (!form.value.description.trim()) {
+    next.description = 'Добавьте описание консультации.'
+  } else if (form.value.description.trim().length > 2000) {
+    next.description = 'Описание не должно превышать 2000 символов.'
   }
 
   const disciplineId = Number(form.value.disciplineId)
@@ -46,12 +59,13 @@ function validate() {
 
 async function onCreate() {
   if (isSubmitting.value || !validate()) return
-
   isSubmitting.value = true
   formError.value = ''
   try {
     await createSlot({
       dateTime: new Date(form.value.dateTime).toISOString(),
+      endDateTime: new Date(form.value.endDateTime).toISOString(),
+      description: form.value.description.trim(),
       disciplineId: Number(form.value.disciplineId)
     })
     router.push('/')
@@ -63,7 +77,7 @@ async function onCreate() {
         : error.status === 403
           ? 'Создавать слоты может только преподаватель.'
           : error.status === 400
-            ? 'Проверьте дату и выбранную дисциплину.'
+            ? 'Проверьте даты, описание и выбранную дисциплину.'
             : 'Не удалось создать слот. Попробуйте ещё раз.'
   } finally {
     isSubmitting.value = false
@@ -76,16 +90,20 @@ async function onCreate() {
     <div class="page-heading">
       <p class="eyebrow">РАСПИСАНИЕ КОНСУЛЬТАЦИЙ</p>
       <h1>Создание слота</h1>
-      <p class="page-description">Выберите дисциплину и удобное время консультации.</p>
+      <p class="page-description">Укажите дисциплину, время и краткое описание консультации.</p>
     </div>
 
     <p v-if="loadingDisciplines" class="hint">Загружаем дисциплины…</p>
     <p v-else-if="disciplineError" class="form-error" role="alert">{{ disciplineError }}</p>
 
     <form v-else @submit.prevent="onCreate" class="slot-form">
-      <label for="dateTime">Дата и время</label>
+      <label for="dateTime">Дата и время начала</label>
       <input id="dateTime" name="dateTime" type="datetime-local" v-model="form.dateTime" required>
       <p class="field-error" role="alert">{{ errors.dateTime }}</p>
+
+      <label for="endDateTime">Дата и время окончания</label>
+      <input id="endDateTime" name="endDateTime" type="datetime-local" v-model="form.endDateTime" required>
+      <p class="field-error" role="alert">{{ errors.endDateTime }}</p>
 
       <label for="disciplineId">Дисциплина</label>
       <select id="disciplineId" name="disciplineId" v-model="form.disciplineId" required>
@@ -95,6 +113,12 @@ async function onCreate() {
         </option>
       </select>
       <p class="field-error" role="alert">{{ errors.disciplineId }}</p>
+
+      <label for="description">Описание консультации</label>
+      <textarea id="description" name="description" v-model="form.description"
+        maxlength="2000" rows="4" required
+        placeholder="Например: разбор лабораторной работы и ответы на вопросы по теме." />
+      <p class="field-error" role="alert">{{ errors.description }}</p>
 
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
