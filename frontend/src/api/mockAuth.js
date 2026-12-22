@@ -4,12 +4,11 @@
 //   kuznetsov / teacher123 → роль Teacher
 //   kalosha / student123   → роль Student
 let mockUser = null
-let nextMockId = 10
 
 const accounts = {
-  smirnova: { password: 'teacher123', name: 'Смирнова Ольга Ивановна', role: 'Teacher' },
-  kuznetsov: { password: 'teacher123', name: 'Кузнецов Дмитрий Сергеевич', role: 'Teacher' },
-  kalosha: { password: 'student123', name: 'Калоша Анастасия Андреевна', role: 'Student' }
+  smirnova: { id: 1, password: 'teacher123', name: 'Смирнова Ольга Ивановна', role: 'Teacher' },
+  kuznetsov: { id: 2, password: 'teacher123', name: 'Кузнецов Дмитрий Сергеевич', role: 'Teacher' },
+  kalosha: { id: 3, password: 'student123', name: 'Калоша Анастасия Андреевна', role: 'Student' }
 }
 
 function respond(ok, status, data) {
@@ -21,7 +20,7 @@ export async function mockLogin(login, password) {
   if (!account || account.password !== password) {
     return respond(false, 401, { message: 'Неверный логин или пароль' })
   }
-  mockUser = { id: nextMockId++, name: account.name, login, role: account.role }
+  mockUser = { id: account.id, name: account.name, login, role: account.role }
   return respond(true, 200, { ...mockUser })
 }
 
