@@ -115,8 +115,9 @@ jobs:
           test "$(echo "$teacher" | jq -r .role)" = "Teacher"
 
           future=$(date -u -d '+2 days' '+%Y-%m-%dT14:00:00Z')
+          future_end=$(date -u -d '+2 days 14:30' '+%Y-%m-%dT14:30:00Z')
           slot=$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
-            -d "{\"dateTime\":\"$future\",\"disciplineId\":1}" \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"<script>alert(1)</script>\",\"disciplineId\":1}" \
             http://127.0.0.1:5000/api/slots)
           slot_id=$(echo "$slot" | jq -r .id)
           slot_number=$(echo "$slot" | jq -r .number)
