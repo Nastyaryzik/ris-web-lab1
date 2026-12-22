@@ -60,6 +60,10 @@ jobs:
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
       - name: Apply PostgreSQL migrations
         run: dotnet ef database update --project backend/backend.csproj
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
       - name: Run API and PostgreSQL integration smoke tests
         shell: bash
         run: |
@@ -70,7 +74,7 @@ jobs:
           API_PID=""
 
           start_api() {
-            dotnet run --no-build --project backend/backend.csproj --urls http://127.0.0.1:5000 > "$API_LOG" 2>&1 &
+            dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5000 > "$API_LOG" 2>&1 &
             API_PID=$!
             for attempt in {1..30}; do
               if curl -fsS http://127.0.0.1:5000/health >/dev/null; then
