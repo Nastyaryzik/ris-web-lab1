@@ -21,7 +21,7 @@
 ## 2. Что сделали
 
 1. Установила и запустила PostgreSQL 16, создала отдельную учебную базу
-   `consultation_slots` (не в служебной `postgres`).
+   `consultation_slots_lab9` (не в служебной `postgres`).
 2. `db/schema.sql` — три таблицы в snake_case:
    - `disciplines` — справочник (id, name UNIQUE);
    - `users` — преподаватели и студенты (id, name, login UNIQUE, password_hash, role с CHECK `('Teacher','Student')`);
@@ -70,11 +70,13 @@
 
 ## 6. Запуск
 
+Для ЛР9 используется отдельная учебная база `consultation_slots_lab9`. Не запускайте эти DROP/CREATE-скрипты в базе API `consultation_slots`, которой управляет EF Core.
+
 ```bash
-createdb consultation_slots
-psql -d consultation_slots -f db/schema.sql
-psql -d consultation_slots -f db/seed.sql
-psql -d consultation_slots -f db/queries.sql
+createdb consultation_slots_lab9
+psql -d consultation_slots_lab9 -f db/schema.sql
+psql -d consultation_slots_lab9 -f db/seed.sql
+psql -d consultation_slots_lab9 -f db/queries.sql
 ```
 
 Пароль — интерактивно; в Git паролей и дампов нет.
