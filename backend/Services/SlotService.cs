@@ -16,7 +16,6 @@ public class SlotService : ISlotService
         var all = _store.GetAll();
         if (actor.Role == RoleTeacher)
             return all.Where(slot => slot.TeacherId == actor.Id).ToList();
-
         return all.Where(slot => slot.Status == "New" || slot.StudentId == actor.Id).ToList();
     }
 
@@ -35,21 +34,27 @@ public class SlotService : ISlotService
             throw new ValidationException("disciplineId: выберите существующую дисциплину из справочника");
         if (request.DateTime is null)
             throw new ValidationException("dateTime: обязателен");
-        var startsAt = request.DateTime.Value.Kind switch
-        {
-            DateTimeKind.Utc => request.DateTime.Value,
-            DateTimeKind.Local => request.DateTime.Value.ToUniversalTime(),
-            // datetime-local не содержит часовой пояс; клиент отправляет ISO UTC (суффикс Z).
-            // Для старых клиентов без offset трактуем значение как UTC, чтобы Npgsql не получил Unspecified.
-            _ => DateTime.SpecifyKind(request.DateTime.Value, DateTimeKind.Utc)
-        };
+
+        var startsAt = NormalizeUtc(request.DateTime.Value);
+        var endsAt = request.EndDateTime is null
+            ? startsAt.AddMinutes(30)
+            : NormalizeUtc(request.EndDateTime.Value);
+
         if (startsAt <= DateTime.UtcNow)
-            throw new ValidationException("dateTime: дата и время консультации должны быть в будущем");
+            throw new ValidationException("dateTime: дата и время начала должны быть в будущем");
+        if (endsAt <= startsAt)
+            throw new ValidationException("endDateTime: время окончания должно быть позже времени начала");
+        if (string.IsNullOrWhiteSpace(request.Description))
+            throw new ValidationException("description: укажите описание консультации");
+        if (request.Description.Length > 2000)
+            throw new ValidationException("description: не более 2000 символов");
 
         var slot = new Slot
         {
             Status = "New",
             DateTime = startsAt,
+            EndDateTime = endsAt,
+            Description = request.Description.Trim(),
             DisciplineId = request.DisciplineId,
             TeacherId = actor.Id,
             StudentId = null
@@ -58,6 +63,13 @@ public class SlotService : ISlotService
         slot.Number = $"CON-{slot.DateTime.Year}-{slot.Id:D3}";
         return slot;
     }
+
+    private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 
     public Slot BookStudent(int id, BookSlotRequest request, AppUser actor)
     {
@@ -69,10 +81,8 @@ public class SlotService : ISlotService
         var slot = GetById(id, actor);
         if (slot.Status != "New")
             throw new ConflictException($"Слот {slot.Number} не свободен (статус {slot.Status}), запись невозможна");
-
         if (!_store.TryBook(id, actor.Id))
             throw new ConflictException("Слот уже занят другим студентом. Обновите список и выберите другое время.");
-
         return _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
     }
 
@@ -84,7 +94,6 @@ public class SlotService : ISlotService
             throw new ValidationException("status: одно из значений New, InProgress, Closed, Cancelled");
 
         var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
-
         if (actor.Role == RoleTeacher)
         {
             if (slot.TeacherId != actor.Id)
@@ -97,10 +106,7 @@ public class SlotService : ISlotService
             if (status != "New")
                 throw new ForbiddenException("Студент может только отменить свою запись (статус New)");
         }
-        else
-        {
-            throw new ForbiddenException("Роль не позволяет менять статус слота");
-        }
+        else throw new ForbiddenException("Роль не позволяет менять статус слота");
 
         if (status == "InProgress")
             throw new ConflictException("Статус InProgress задаётся только через PATCH /api/slots/{id}/student");
@@ -112,13 +118,10 @@ public class SlotService : ISlotService
             ["Closed"] = Array.Empty<string>(),
             ["Cancelled"] = Array.Empty<string>()
         };
-
         if (!allowedTransitions[slot.Status].Contains(status))
             throw new ConflictException($"Переход {slot.Status} → {status} запрещён правилами процесса");
 
-        if (slot.Status == "InProgress" && status == "New")
-            slot.StudentId = null;
-
+        if (slot.Status == "InProgress" && status == "New") slot.StudentId = null;
         slot.Status = status;
         return _store.Update(slot);
     }
@@ -127,10 +130,8 @@ public class SlotService : ISlotService
     {
         if (actor.Role == RoleTeacher && slot.TeacherId != actor.Id)
             throw new ForbiddenException("Преподаватель видит только свои слоты");
-
         if (actor.Role == RoleStudent && slot.Status != "New" && slot.StudentId != actor.Id)
             throw new ForbiddenException("Студент видит свободные слоты и свои записи");
-
         if (actor.Role != RoleTeacher && actor.Role != RoleStudent)
             throw new ForbiddenException("Роль не позволяет просматривать слот");
     }
