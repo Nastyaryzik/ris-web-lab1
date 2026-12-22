@@ -44,8 +44,6 @@ public class SlotService : ISlotService
             throw new ValidationException("dateTime: дата и время начала должны быть в будущем");
         if (endsAt <= startsAt)
             throw new ValidationException("endDateTime: время окончания должно быть позже времени начала");
-        if (string.IsNullOrWhiteSpace(request.Description))
-            throw new ValidationException("description: укажите описание консультации");
         if (request.Description.Length > 2000)
             throw new ValidationException("description: не более 2000 символов");
 
