@@ -57,7 +57,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"dateTime\": \"{{futureDateTime}}\",\n  \"disciplineId\": 1\n}"
+          "raw": "{\n  \"dateTime\": \"{{futureDateTime}}\",\n  \"endDateTime\": \"{{futureEndDateTime}}\",\n  \"description\": \"Консультация по теме дисциплины\"\n}"
         },
         "url": "{{baseUrl}}/api/slots",
         "description": "Создать слот; id сохраняется в переменную slotId."
@@ -71,6 +71,10 @@
               "const b = pm.response.json();",
               "pm.test('есть id', () => pm.expect(b.id).to.be.a('number'));",
               "pm.test('есть id, number, status New', () => {",
+              "pm.test('сохранены время окончания и описание', () => {",
+              "  pm.expect(b.endDateTime).to.be.a('string');",
+              "  pm.expect(b.description).to.eql('Консультация по теме дисциплины');",
+              "});",
               "  pm.expect(b.number).to.match(/^CON-\\d{4}-\\d{3}$/);",
               "  pm.expect(b.status).to.eql('New');",
               "});",
@@ -532,7 +536,9 @@
         "exec": [
           "const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);",
           "date.setHours(14, 0, 0, 0);",
-          "pm.collectionVariables.set('futureDateTime', date.toISOString());"
+          "pm.collectionVariables.set('futureDateTime', date.toISOString());",
+          "const end = new Date(date.getTime() + 30 * 60 * 1000);",
+          "pm.collectionVariables.set('futureEndDateTime', end.toISOString());"
         ]
       }
     }
