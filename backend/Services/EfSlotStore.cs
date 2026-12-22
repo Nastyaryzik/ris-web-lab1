@@ -49,6 +49,14 @@ public class EfSlotStore : ISlotStore
                 .SetProperty(slot => slot.StudentId, studentId)
                 .SetProperty(slot => slot.Status, "InProgress"));
 
-        return changed == 1;
+        if (changed == 1)
+        {
+            // ExecuteUpdate не синхронизирует EF ChangeTracker. GetById в этом
+            // же HTTP-запросе иначе вернул бы старые Status и StudentId.
+            _db.ChangeTracker.Clear();
+            return true;
+        }
+
+        return false;
     }
 }
