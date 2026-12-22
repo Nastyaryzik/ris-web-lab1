@@ -1,13 +1,9 @@
-using backend.Data;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace backend.Migrations;
 
-[DbContext(typeof(AppDbContext))]
-[Migration("20261222010000_AddSlotEndAndDescription")]
 public partial class AddSlotEndAndDescription : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
