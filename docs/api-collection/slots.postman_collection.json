@@ -340,7 +340,7 @@
       ]
     },
     {
-      "name": "10 PATCH status InProgress directly — 409",
+      "name": "10 PATCH status InProgress as student — 403",
       "request": {
         "method": "PATCH",
         "header": [
@@ -361,7 +361,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+              "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
             ],
             "type": "text/javascript"
           }
@@ -394,6 +394,34 @@
               "pm.test('роль Teacher', () => pm.expect(pm.response.json().role).to.eql('Teacher'));"
             ],
             "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10a PATCH status InProgress as teacher — 409",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"InProgress\"\n}"
+        },
+        "url": "{{baseUrl}}/api/slots/{{slotId}}/status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+            ]
           }
         }
       ]
