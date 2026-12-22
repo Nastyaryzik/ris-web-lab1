@@ -34,8 +34,8 @@ function validate(body) {
   } else if (dt.getTime() <= Date.now()) {
     problems.push('dateTime: дата и время должны быть в будущем')
   }
-  if (!Number.isInteger(body?.disciplineId) || body.disciplineId <= 0) {
-    problems.push('disciplineId: целое число больше нуля')
+  if (!Number.isInteger(body?.disciplineId) || ![1, 2, 3, 4].includes(body.disciplineId)) {
+    problems.push('disciplineId: выберите существующую дисциплину из справочника')
   }
   return problems
 }
