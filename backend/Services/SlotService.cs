@@ -70,6 +70,7 @@ public class SlotService : ISlotService
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
     };
 
+    // PATCH /student назначает студента, но не меняет статус.
     public Slot BookStudent(int id, BookSlotRequest request, AppUser actor)
     {
         if (actor.Role != RoleStudent)
@@ -78,8 +79,8 @@ public class SlotService : ISlotService
             throw new ForbiddenException("Записать на слот можно только себя");
 
         var slot = GetById(id, actor);
-        if (slot.Status != "New")
-            throw new ConflictException($"Слот {slot.Number} не свободен (статус {slot.Status}), запись невозможна");
+        if (slot.Status != "New" || slot.StudentId is not null)
+            throw new ConflictException($"Слот {slot.Number} уже занят или недоступен");
         if (!_store.TryBook(id, actor.Id))
             throw new ConflictException("Слот уже занят другим студентом. Обновите список и выберите другое время.");
         return _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
@@ -97,22 +98,21 @@ public class SlotService : ISlotService
         {
             if (slot.TeacherId != actor.Id)
                 throw new ForbiddenException("Преподаватель меняет статус только своих слотов");
+            if (status == "InProgress")
+                throw new ConflictException("Статус InProgress устанавливает записавшийся студент отдельным PATCH /status");
         }
         else if (actor.Role == RoleStudent)
         {
             if (slot.StudentId != actor.Id)
-                throw new ForbiddenException("Отменить можно только свою запись");
-            if (status != "New")
-                throw new ForbiddenException("Студент может только отменить свою запись (статус New)");
+                throw new ForbiddenException("Менять статус можно только у собственной записи");
+            if (status != "InProgress" && status != "New")
+                throw new ForbiddenException("Студент может подтвердить запись или отменить её");
         }
         else throw new ForbiddenException("Роль не позволяет менять статус слота");
 
-        if (status == "InProgress")
-            throw new ConflictException("Статус InProgress задаётся только через PATCH /api/slots/{id}/student");
-
         var allowedTransitions = new Dictionary<string, string[]>
         {
-            ["New"] = new[] { "Cancelled" },
+            ["New"] = new[] { "InProgress", "Cancelled" },
             ["InProgress"] = new[] { "Closed", "Cancelled", "New" },
             ["Closed"] = Array.Empty<string>(),
             ["Cancelled"] = Array.Empty<string>()
