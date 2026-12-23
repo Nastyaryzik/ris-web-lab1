@@ -4,11 +4,6 @@ using backend.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-/// <summary>
-/// Идемпотентное учебное наполнение: пользователи и дисциплины проверяются
-/// независимо. Частично заполненная БД не должна остаться без справочника.
-/// Пароли хешируются PasswordHasher из ASP.NET Identity.
-/// </summary>
 public static class AppSeeder
 {
     public static async Task EnsureSeedDataAsync(AppDbContext db, ILogger logger)
@@ -33,14 +28,6 @@ public static class AppSeeder
                 }
             }
 
-            // Администратор добавляется отдельно: он появится и в уже заполненной БД.
-            if (!await db.Users.AnyAsync(u => u.Login == "admin"))
-            {
-                var admin = new AppUser { Name = "Администратор системы", Login = "admin", Role = "Teacher", IsAdmin = true };
-                admin.PasswordHash = new PasswordHasher<AppUser>().HashPassword(admin, "admin12345");
-                db.Users.Add(admin);
-            }
-
             if (!await db.Disciplines.AnyAsync())
             {
                 db.Disciplines.AddRange(
@@ -56,7 +43,6 @@ public static class AppSeeder
         }
         catch (Exception ex)
         {
-            // Приложение должно стартовать и отвечать /health даже без соединения с БД.
             logger.LogWarning("Seed пропущен: нет соединения с PostgreSQL ({ErrorType})", ex.GetType().Name);
         }
     }
