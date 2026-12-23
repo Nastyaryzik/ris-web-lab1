@@ -1,7 +1,7 @@
 <script setup>
 // Страница входа (ЛР11): POST /api/auth/login, при успехе пользователь
 // сохраняется в userStore и происходит переход на список.
-// Сообщение об ошибке выводит введённый логин обычной интерполяцией {{ }},
+// Сообщение об ошибке выводит введённый логин обычной интерполяцией {{}},
 // что безопасно: Vue экранирует HTML, <script> в логине будет виден текстом.
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -38,7 +38,7 @@ async function onSubmit() {
 <template>
   <section>
     <h1>Вход</h1>
-    <form @submit.prevent="onSubmit">
+    <form class="login-form" @submit.prevent="onSubmit">
       <label for="login">Логин</label>
       <input id="login" name="login" type="text" autocomplete="username" v-model="form.login" autofocus>
       <p class="field-error" role="alert">{{ errorMessage }}</p>
@@ -46,7 +46,7 @@ async function onSubmit() {
       <label for="password">Пароль</label>
       <input id="password" name="password" type="password" autocomplete="current-password" v-model="form.password">
 
-      <button type="submit" :disabled="isSubmitting">
+      <button class="primary-button login-submit" type="submit" :disabled="isSubmitting">
         {{ isSubmitting ? 'Входим…' : 'Войти' }}
       </button>
     </form>
@@ -62,6 +62,52 @@ async function onSubmit() {
 </template>
 
 <style scoped>
+.login-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.login-form input {
+  width: 100%;
+}
+
+.login-submit {
+  min-width: 112px;
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 11px 24px;
+  border: 0;
+  border-radius: 10px;
+  background: #4f46e5;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  box-shadow: 0 2px 5px rgba(79, 70, 229, .18);
+  transition: background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.login-submit:hover:not(:disabled) {
+  background: #3730a3;
+  box-shadow: 0 4px 10px rgba(79, 70, 229, .24);
+  transform: translateY(-1px);
+}
+
+.login-submit:focus-visible {
+  outline: 3px solid rgba(79, 70, 229, .28);
+  outline-offset: 3px;
+}
+
+.login-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.login-submit:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
 .hint-box {
   margin-top: 1rem;
 }
