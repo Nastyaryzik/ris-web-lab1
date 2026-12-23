@@ -39,15 +39,6 @@ export async function login(loginValue, password) {
   })
 }
 
-export async function registerStudent(name, loginValue, password) {
-  if (USE_MOCK) throw new ApiError('Регистрация доступна только при подключении к серверу', 'http', 400)
-  return request('/api/auth/register-student', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, login: loginValue, password })
-  })
-}
-
 export async function logout() {
   if (USE_MOCK) {
     await mock.mockLogout()
