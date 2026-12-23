@@ -42,10 +42,10 @@ function validate() {
     next.endDateTime = 'Окончание должно быть позже начала.'
   }
 
-  if (!form.value.description.trim()) {
-    next.description = 'Добавьте описание консультации.'
-  } else if (form.value.description.trim().length > 2000) {
-    next.description = 'Описание не должно превышать 2000 символов.'
+  if (form.value.description.trim().length < 10) {
+    next.description = 'Описание должно содержать не менее 10 символов.'
+  } else if (form.value.description.trim().length > 500) {
+    next.description = 'Описание не должно превышать 500 символов.'
   }
 
   const disciplineId = Number(form.value.disciplineId)
@@ -116,7 +116,7 @@ async function onCreate() {
 
       <label for="description">Описание консультации</label>
       <textarea id="description" name="description" v-model="form.description"
-        maxlength="2000" rows="4" required
+        maxlength="500" minlength="10" rows="4" required
         placeholder="Например: разбор лабораторной работы и ответы на вопросы по теме." />
       <p class="field-error" role="alert">{{ errors.description }}</p>
 
