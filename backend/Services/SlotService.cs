@@ -78,7 +78,9 @@ public class SlotService : ISlotService
         if (request.StudentId != actor.Id)
             throw new ForbiddenException("Записать на слот можно только себя");
 
-        var slot = GetById(id, actor);
+        // При попытке записаться на уже занятый слот возвращаем 409,
+        // а не 403 из проверки видимости чужой записи.
+        var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
         if (slot.Status != "New" || slot.StudentId is not null)
             throw new ConflictException($"Слот {slot.Number} уже занят или недоступен");
         if (!_store.TryBook(id, actor.Id))
