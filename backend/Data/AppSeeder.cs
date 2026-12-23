@@ -33,6 +33,14 @@ public static class AppSeeder
                 }
             }
 
+            // Администратор добавляется отдельно: он появится и в уже заполненной БД.
+            if (!await db.Users.AnyAsync(u => u.Login == "admin"))
+            {
+                var admin = new AppUser { Name = "Администратор системы", Login = "admin", Role = "Teacher", IsAdmin = true };
+                admin.PasswordHash = new PasswordHasher<AppUser>().HashPassword(admin, "admin12345");
+                db.Users.Add(admin);
+            }
+
             if (!await db.Disciplines.AnyAsync())
             {
                 db.Disciplines.AddRange(
