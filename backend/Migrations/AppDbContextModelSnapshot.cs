@@ -31,12 +31,6 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("IsAdmin")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_admin")
-                        .HasDefaultValue(false);
-
                     b.Property<string>("Login")
                         .IsRequired()
                         .HasMaxLength(100)
