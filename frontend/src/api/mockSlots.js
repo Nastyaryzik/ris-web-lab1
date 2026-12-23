@@ -23,8 +23,8 @@ function validate(body) {
   else if (start.getTime() <= Date.now()) problems.push('dateTime: начало должно быть в будущем')
   if (!body?.endDateTime || Number.isNaN(end.getTime())) problems.push('endDateTime: укажите корректное окончание')
   else if (!Number.isNaN(start.getTime()) && end.getTime() <= start.getTime()) problems.push('endDateTime: окончание должно быть позже начала')
-  if (typeof body?.description !== 'string' || !body.description.trim() || body.description.trim().length > 2000) {
-    problems.push('description: заполните описание (до 2000 символов)')
+  if (typeof body?.description !== 'string' || body.description.trim().length < 10 || body.description.trim().length > 500) {
+    problems.push('description: от 10 до 500 символов')
   }
   if (!Number.isInteger(body?.disciplineId) || ![1, 2, 3, 4].includes(body.disciplineId)) {
     problems.push('disciplineId: выберите существующую дисциплину из справочника')
