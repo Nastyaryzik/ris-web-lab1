@@ -79,8 +79,15 @@ jobs:
             dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5000 > "$API_LOG" 2>&1 &
             API_PID=$!
             for attempt in {1..30}; do
-              if curl -fsS http://127.0.0.1:5000/health >/dev/null; then
-                return 0
+              if curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1 && kill -0 "$API_PID" 2>/dev/null; then
+                sleep 1
+                if kill -0 "$API_PID" 2>/dev/null; then
+                  return 0
+                fi
+              fi
+              if ! kill -0 "$API_PID" 2>/dev/null; then
+                cat "$API_LOG"
+                return 1
               fi
               sleep 2
             done
@@ -94,6 +101,15 @@ jobs:
               wait "$API_PID" 2>/dev/null || true
               API_PID=""
             fi
+            # Дождаться освобождения порта перед повторным запуском Kestrel.
+            for attempt in {1..10}; do
+              if ! curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "API did not stop cleanly on port 5000"
+            return 1
           }
           cleanup() {
             stop_api
