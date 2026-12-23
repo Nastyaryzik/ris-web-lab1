@@ -5,7 +5,6 @@ using backend.Data;
 using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 
 [ApiController]
@@ -68,30 +67,6 @@ public class AuthController : ControllerBase
         var user = HttpContext.GetUser();
         if (user is null) return Unauthorized(Problem("Нет активной сессии"));
         return Ok(new MeResponse(user.Id, user.Name, user.Role));
-    }
-
-    public record RegisterStudentRequest(string Name, string Login, string Password);
-
-    [HttpPost("register-student")]
-    public async Task<IActionResult> RegisterStudent([FromBody] RegisterStudentRequest request)
-    {
-        var name = request.Name?.Trim() ?? "";
-        var login = request.Login?.Trim().ToLowerInvariant() ?? "";
-        if (name.Length < 2 || name.Length > 200)
-            return BadRequest(new ProblemDetails { Title = "Некорректное имя", Detail = "Укажите ФИО от 2 до 200 символов." });
-        if (login.Length < 3 || login.Length > 100 || login.Any(ch => !char.IsLetterOrDigit(ch) && ch != '_' && ch != '-'))
-            return BadRequest(new ProblemDetails { Title = "Некорректный логин", Detail = "Логин: 3–100 символов, буквы, цифры, дефис или подчёркивание." });
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
-            return BadRequest(new ProblemDetails { Title = "Слабый пароль", Detail = "Пароль должен содержать не менее 8 символов." });
-        if (await _db.Users.AnyAsync(u => u.Login == login))
-            return Conflict(new ProblemDetails { Title = "Логин занят", Detail = "Пользователь с таким логином уже существует." });
-
-        var student = new AppUser { Name = name, Login = login, Role = "Student" };
-        student.PasswordHash = _hasher.HashPassword(student, request.Password);
-        _db.Users.Add(student);
-        await _db.SaveChangesAsync();
-        _logger.LogInformation("Student account created; userId={UserId}", student.Id);
-        return Ok(new MeResponse(student.Id, student.Name, student.Role));
     }
 
     private ProblemDetails Problem(string detail) => new()
