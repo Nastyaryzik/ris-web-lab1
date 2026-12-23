@@ -93,6 +93,7 @@ async function onSubmit() {
       <ul class="hint">
         <li>преподаватель: <code>smirnova</code> / <code>teacher123</code></li>
         <li>студент: <code>kalosha</code> / <code>student123</code></li>
+        <li>администратор: <code>admin</code> / <code>admin12345</code></li>
       </ul>
     </div>
   </section>
