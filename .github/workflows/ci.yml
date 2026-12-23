@@ -161,9 +161,16 @@ jobs:
             http://127.0.0.1:5000/api/slots)
           test "$code" = "403"
 
-          booked=$(curl -fsS -X PATCH -b "$COOKIE" \
+          assigned=$(curl -fsS -X PATCH -b "$COOKIE" \
             -H 'Content-Type: application/json' -d "{\"studentId\":$student_id}" \
             "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$(echo "$assigned" | jq -r .status)" = "New"
+          test "$(echo "$assigned" | jq -r .studentId)" = "$student_id"
+
+          # Отдельный PATCH переводит назначенный слот в InProgress.
+          booked=$(curl -fsS -X PATCH -b "$COOKIE" \
+            -H 'Content-Type: application/json' -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/status")
           test "$(echo "$booked" | jq -r .status)" = "InProgress"
           test "$(echo "$booked" | jq -r .studentId)" = "$student_id"
 
@@ -177,7 +184,7 @@ jobs:
             -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
             -d '{"status":"InProgress"}' \
             "http://127.0.0.1:5000/api/slots/$slot_id/status")
-          test "$code" = "403"
+          test "$code" = "409"
 
           # Преподаватель не может напрямую назначить InProgress, но может закрыть свою консультацию.
           teacher=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
@@ -207,7 +214,10 @@ jobs:
           student_id=$(echo "$student" | jq -r .id)
           curl -fsS -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
             -d "{\"studentId\":$student_id}" \
-            "http://127.0.0.1:5000/api/slots/$slot2_id/student" | jq -e '.status == "InProgress"' >/dev/null
+            "http://127.0.0.1:5000/api/slots/$slot2_id/student" | jq -e '.status == "New"' >/dev/null
+          curl -fsS -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot2_id/status" | jq -e '.status == "InProgress"' >/dev/null
           cancelled=$(curl -fsS -X PATCH -b "$COOKIE" \
             -H 'Content-Type: application/json' -d '{"status":"New"}' \
             "http://127.0.0.1:5000/api/slots/$slot2_id/status")
