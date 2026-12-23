@@ -11,6 +11,4 @@ public class AppUser
     public string Login { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
-    // Отдельный признак администратора, не меняет учебные роли Teacher/Student.
-    public bool IsAdmin { get; set; }
 }
