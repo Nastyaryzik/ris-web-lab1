@@ -9,7 +9,7 @@
 ## Стек
 
 - Vue 3 + Vite (JavaScript) — клиент, `frontend/`
-- ASP.NET Core — API, `backend/` (каркас с ЛР7)
+- ASP.NET Core — API, `backend/` (REST, авторизация и EF Core)
 - PostgreSQL — база данных (`db/`, миграции EF Core)
 
 ## Запуск клиента (ЛР3)
@@ -184,3 +184,13 @@ dotnet ef database update
 Описание является пользовательским текстом. Vue выводит его обычной
 интерполяцией, не через `v-html`; HTML-теги в описании должны отображаться
 как текст, а не исполняться.
+
+
+## Документы проекта
+
+- [Заявка на тему](docs/project-proposal.md) и [техническое задание](docs/lab-01-requirements.md).
+- [Архитектура](docs/architecture.md), [ER-модель и 3НФ](docs/data-model.md),
+  [контракт API](docs/lab-02-api.md) и [матрица трассировки требований](docs/requirements-matrix.md).
+- [Матрица ролей](docs/role-matrix.md), [приёмочный сценарий](docs/acceptance-check.md),
+  [известные дефекты](docs/known-defects.md) и [чек-лист предзащиты](docs/predefense-check.md).
+- Отчёты ЛР3–ЛР13 находятся в `docs/reports/`.
