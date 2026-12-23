@@ -5,7 +5,7 @@
 // что безопасно: Vue экранирует HTML, <script> в логине будет виден текстом.
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { login } from '../api/auth.js'
+import { login, registerStudent } from '../api/auth.js'
 import { setUser } from '../userStore.js'
 
 const router = useRouter()
@@ -13,6 +13,28 @@ const router = useRouter()
 const form = ref({ login: '', password: '' })
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+const mode = ref('login')
+const registration = ref({ name: '', login: '', password: '' })
+const successMessage = ref('')
+
+async function onRegister() {
+  if (isSubmitting.value) return
+  isSubmitting.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    await registerStudent(registration.value.name, registration.value.login, registration.value.password)
+    successMessage.value = 'Регистрация завершена. Теперь войдите под созданным логином и паролем.'
+    form.value.login = registration.value.login.trim()
+    form.value.password = ''
+    registration.value = { name: '', login: '', password: '' }
+    mode.value = 'login'
+  } catch (e) {
+    errorMessage.value = e.message || 'Не удалось зарегистрироваться'
+  } finally {
+    isSubmitting.value = false
+  }
+}
 
 async function onSubmit() {
   if (isSubmitting.value) return
@@ -37,11 +59,12 @@ async function onSubmit() {
 
 <template>
   <section>
-    <h1>Вход</h1>
-    <form class="login-form" @submit.prevent="onSubmit">
+    <h1>{{ mode === 'login' ? 'Вход' : 'Регистрация студента' }}</h1>
+    <form v-if="mode === 'login'" class="login-form" @submit.prevent="onSubmit">
       <label for="login">Логин</label>
       <input id="login" name="login" type="text" autocomplete="username" v-model="form.login" autofocus>
       <p class="field-error" role="alert">{{ errorMessage }}</p>
+      <p v-if="successMessage" class="success-message" role="status">{{ successMessage }}</p>
 
       <label for="password">Пароль</label>
       <input id="password" name="password" type="password" autocomplete="current-password" v-model="form.password">
@@ -51,7 +74,21 @@ async function onSubmit() {
       </button>
     </form>
 
-    <div class="hint-box">
+    <form v-else class="login-form" @submit.prevent="onRegister">
+      <label for="reg-name">ФИО</label>
+      <input id="reg-name" v-model="registration.name" required minlength="2" maxlength="200" autocomplete="name">
+      <label for="reg-login">Логин</label>
+      <input id="reg-login" v-model="registration.login" required minlength="3" maxlength="100" autocomplete="username">
+      <label for="reg-password">Пароль (не менее 8 символов)</label>
+      <input id="reg-password" v-model="registration.password" type="password" required minlength="8" autocomplete="new-password">
+      <p class="field-error" role="alert">{{ errorMessage }}</p>
+      <button class="primary-button login-submit" type="submit" :disabled="isSubmitting">{{ isSubmitting ? 'Создаём…' : 'Зарегистрироваться' }}</button>
+    </form>
+    <button class="secondary-button mode-switch" type="button" @click="mode = mode === 'login' ? 'register' : 'login'; errorMessage = ''; successMessage = ''">
+      {{ mode === 'login' ? 'Регистрация студента' : 'Уже есть аккаунт? Войти' }}
+    </button>
+
+    <div v-if="mode === 'login'" class="hint-box">
       <p class="hint">Учебные учётки (см. README):</p>
       <ul class="hint">
         <li>преподаватель: <code>smirnova</code> / <code>teacher123</code></li>
@@ -62,6 +99,8 @@ async function onSubmit() {
 </template>
 
 <style scoped>
+.mode-switch { margin-top: 14px; }
+.success-message { color: #027a48; font-size: 13px; }
 .login-form {
   display: flex;
   flex-direction: column;
