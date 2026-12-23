@@ -299,7 +299,7 @@
           "raw": "{\n  \"studentId\": {{studentId}}\n}"
         },
         "url": "{{baseUrl}}/api/slots/{{slotId}}/student",
-        "description": ""
+        "description": "Назначает вошедшего студента свободному слоту; статус остаётся New. Следующий запрос отдельно меняет статус."
       },
       "event": [
         {
@@ -307,7 +307,7 @@
           "script": {
             "exec": [
               "pm.test('200 OK', () => pm.response.to.have.status(200));",
-              "pm.test('слот занят студентом', () => { const b=pm.response.json(); pm.expect(b.status).to.eql('InProgress'); pm.expect(b.studentId).to.eql(Number(pm.collectionVariables.get('studentId'))); });"
+              "pm.test('студент назначен, статус ещё New', () => { const b=pm.response.json(); pm.expect(b.status).to.eql('New'); pm.expect(b.studentId).to.eql(Number(pm.collectionVariables.get('studentId'))); });"
             ],
             "type": "text/javascript"
           }
@@ -344,7 +344,7 @@
       ]
     },
     {
-      "name": "10 PATCH status InProgress as student — 403",
+      "name": "10 PATCH status InProgress as student — 200",
       "request": {
         "method": "PATCH",
         "header": [
@@ -358,14 +358,15 @@
           "raw": "{\n  \"status\": \"InProgress\"\n}"
         },
         "url": "{{baseUrl}}/api/slots/{{slotId}}/status",
-        "description": ""
+        "description": "Отдельное действие: назначенный студент переводит слот в InProgress."
       },
       "event": [
         {
           "listen": "test",
           "script": {
             "exec": [
-              "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('статус InProgress', () => pm.expect(pm.response.json().status).to.eql('InProgress'));"
             ],
             "type": "text/javascript"
           }
