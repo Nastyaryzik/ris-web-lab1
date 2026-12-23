@@ -42,7 +42,14 @@ async function onBook(slot) {
   await withRowAction(slot.id, async () => {
     // Назначение студента и смена статуса — два отдельных действия API.
     await bookSlot(slot.id, user.value.id)
-    await changeStatus(slot.id, 'InProgress')
+    try {
+      await changeStatus(slot.id, 'InProgress')
+    } catch (error) {
+      // Если подтверждение статуса не прошло, обновляем строку:
+      // студент увидит кнопку «Подтвердить запись», а не повторное назначение.
+      await load()
+      throw error
+    }
   })
 }
 async function onConfirmBooking(slot) {
