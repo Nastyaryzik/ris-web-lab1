@@ -12,7 +12,7 @@ public class CreateSlotRequest
     // сервер назначает стандартную длительность 30 минут.
     public DateTime? EndDateTime { get; set; }
 
-    [StringLength(2000, ErrorMessage = "description: не более 2000 символов")]
+    [StringLength(500, MinimumLength = 10, ErrorMessage = "description: от 10 до 500 символов")]
     public string Description { get; set; } = string.Empty;
 
     [Range(1, int.MaxValue, ErrorMessage = "disciplineId: целое число больше нуля")]
