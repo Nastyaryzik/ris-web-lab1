@@ -38,8 +38,9 @@ REST главного объекта «Слот консультации» по 
 | `POST /api/slots` `{dateTime: 2026-11-20T14:00, disciplineId: 1}` (на этапе ЛР8, до добавления авторизации) | 201, `id`, `number`, `New` | 201, `{"id":1,"number":"CON-2026-001","status":"New",...}` |
 | `GET /api/slots` | 200, массив | 200, `[...]` |
 | `GET /api/slots/1` | 200 | 200 |
-| `PATCH /api/slots/1/student` `{studentId: 3}` | 200, статус `InProgress`, `studentId: 3` | 200 |
-| `PATCH /api/slots/1/status` `{status: "Closed"}` | 200, статус `Closed` | 200 |
+| `PATCH /api/slots/1/student` `{studentId: 3}` | 200, `studentId: 3`, статус остаётся `New` | актуальный контракт: 200, назначение выполнено |
+| `PATCH /api/slots/1/status` `{status: "InProgress"}` | 200, статус `InProgress` | отдельный запрос после назначения |
+| `PATCH /api/slots/1/status` `{status: "Closed"}` | 200, статус `Closed` | отдельное действие преподавателя |
 
 【скрин: Swagger с POST /api/slots и ответом 201】
 
@@ -56,6 +57,8 @@ REST главного объекта «Слот консультации» по 
 | `PATCH /status` `InProgress` до назначения студента | 409 (не 400) | 409, переход запрещён до назначения |
 | `PATCH /status` из `Closed` обратно | 409 | 409, «Переход Closed → New запрещён правилами процесса» |
 | Учебное исключение после валидации | безопасный 500 + строка в логе | клиент: `{"title":"Внутренняя ошибка сервера",...}` без stack trace; лог: `Request failed; path=/api/slots; error=InvalidOperationException` |
+
+Исторические ответы выше относятся к первоначальному варианту ЛР8; после повторной сверки назначение и статус разделены на два запроса. Текущая последовательность проверяется обновлённым CI workflow.
 
 Строка лога получена при временной вставке `throw new InvalidOperationException(...)`
 после успешной валидации; перед коммитом искусственный сбой убран и проверен
