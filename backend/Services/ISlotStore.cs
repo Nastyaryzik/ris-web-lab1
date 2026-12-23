@@ -10,6 +10,6 @@ public interface ISlotStore
     Slot Update(Slot slot);
     bool DisciplineExists(int disciplineId);
 
-    // Атомарная запись: только один запрос может перевести New → InProgress.
+    // Атомарно назначить студента свободному слоту; статус не меняется.
     bool TryBook(int id, int studentId);
 }
