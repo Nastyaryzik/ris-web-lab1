@@ -16,7 +16,7 @@ public class SlotService : ISlotService
         var all = _store.GetAll();
         if (actor.Role == RoleTeacher)
             return all.Where(slot => slot.TeacherId == actor.Id).ToList();
-        return all.Where(slot => slot.Status == "New" || slot.StudentId == actor.Id).ToList();
+        return all.Where(slot => slot.StudentId == actor.Id || (slot.Status == "New" && slot.StudentId is null)).ToList();
     }
 
     public Slot GetById(int id, AppUser actor)
@@ -129,8 +129,9 @@ public class SlotService : ISlotService
     {
         if (actor.Role == RoleTeacher && slot.TeacherId != actor.Id)
             throw new ForbiddenException("Преподаватель видит только свои слоты");
-        if (actor.Role == RoleStudent && slot.Status != "New" && slot.StudentId != actor.Id)
-            throw new ForbiddenException("Студент видит свободные слоты и свои записи");
+        if (actor.Role == RoleStudent && slot.StudentId != actor.Id &&
+            (slot.Status != "New" || slot.StudentId is not null))
+            throw new ForbiddenException("Студент видит свободные слоты и собственные записи");
         if (actor.Role != RoleTeacher && actor.Role != RoleStudent)
             throw new ForbiddenException("Роль не позволяет просматривать слот");
     }
