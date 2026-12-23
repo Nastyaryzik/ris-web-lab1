@@ -42,17 +42,16 @@ public class EfSlotStore : ISlotStore
 
     public bool TryBook(int id, int studentId)
     {
-        // Один условный UPDATE исключает двойную запись на один свободный слот.
+        // Условный UPDATE не допускает двойного назначения одному слоту.
+        // Смена статуса выполняется отдельным PATCH /status.
         var changed = _db.Slots
             .Where(slot => slot.Id == id && slot.Status == "New" && slot.StudentId == null)
             .ExecuteUpdate(update => update
-                .SetProperty(slot => slot.StudentId, studentId)
-                .SetProperty(slot => slot.Status, "InProgress"));
+                .SetProperty(slot => slot.StudentId, studentId));
 
         if (changed == 1)
         {
-            // ExecuteUpdate не синхронизирует EF ChangeTracker. GetById в этом
-            // же HTTP-запросе иначе вернул бы старые Status и StudentId.
+            // ExecuteUpdate не синхронизирует EF ChangeTracker.
             _db.ChangeTracker.Clear();
             return true;
         }
