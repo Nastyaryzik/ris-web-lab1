@@ -29,8 +29,11 @@ async function onLogout() {
       <router-link v-if="user?.role === 'Teacher'" to="/new" custom v-slot="{ navigate, isActive }">
         <button type="button" :class="{ active: isActive }" @click="navigate">Создать</button>
       </router-link>
+      <router-link v-if="user?.isAdmin" to="/admin" custom v-slot="{ navigate, isActive }">
+        <button type="button" :class="{ active: isActive }" @click="navigate">Администрирование</button>
+      </router-link>
       <template v-if="user">
-        <span class="user-badge">{{ user.name }} · {{ user.role === 'Teacher' ? 'преподаватель' : 'студент' }}</span>
+        <span class="user-badge">{{ user.name }} · {{ user.isAdmin ? 'администратор' : user.role === 'Teacher' ? 'преподаватель' : 'студент' }}</span>
         <button type="button" @click="onLogout">Выход</button>
       </template>
       <router-link v-else to="/login" custom v-slot="{ navigate, isActive }">
