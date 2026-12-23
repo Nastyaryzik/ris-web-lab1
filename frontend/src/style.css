@@ -86,3 +86,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .page-card { padding: 20px; }
   .user-badge { width: 100%; }
 }
+
+.mode-switch { margin-top: 14px; }
+.success-message { color: #027a48; font-size: 13px; }
+.admin-form { max-width: 560px; }
