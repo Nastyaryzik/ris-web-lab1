@@ -52,7 +52,7 @@ public class InMemorySlotStore : ISlotStore
             var slot = _slots.FirstOrDefault(item => item.Id == id);
             if (slot is null || slot.Status != "New" || slot.StudentId is not null) return false;
             slot.StudentId = studentId;
-            slot.Status = "InProgress";
+            // Статус остаётся New до отдельного PATCH /status.
             return true;
         }
     }
