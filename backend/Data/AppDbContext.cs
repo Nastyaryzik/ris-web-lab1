@@ -28,7 +28,6 @@ public class AppDbContext : DbContext
             entity.Property(u => u.Login).HasColumnName("login").IsRequired().HasMaxLength(100);
             entity.Property(u => u.PasswordHash).HasColumnName("password_hash").IsRequired();
             entity.Property(u => u.Role).HasColumnName("role").IsRequired().HasMaxLength(20);
-            entity.Property(u => u.IsAdmin).HasColumnName("is_admin").HasDefaultValue(false).IsRequired();
             entity.HasIndex(u => u.Login).IsUnique();
             entity.HasCheckConstraint("users_role_check", "role IN ('Teacher', 'Student')");
         });
