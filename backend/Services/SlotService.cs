@@ -45,8 +45,8 @@ public class SlotService : ISlotService
         if (endsAt <= startsAt)
             throw new ValidationException("endDateTime: время окончания должно быть позже времени начала");
         var description = request.Description?.Trim() ?? string.Empty;
-        if (description.Length > 2000)
-            throw new ValidationException("description: не более 2000 символов");
+        if (description.Length < 10 || description.Length > 500)
+            throw new ValidationException("description: от 10 до 500 символов");
 
         var slot = new Slot
         {
