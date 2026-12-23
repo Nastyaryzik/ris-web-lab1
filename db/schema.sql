@@ -15,8 +15,7 @@ CREATE TABLE users (
     name text NOT NULL,
     login text NOT NULL UNIQUE,
     password_hash text NOT NULL,
-    role text NOT NULL CHECK (role IN ('Teacher', 'Student')),
-    is_admin boolean NOT NULL DEFAULT false
+    role text NOT NULL CHECK (role IN ('Teacher', 'Student'))
 );
 
 CREATE TABLE slots (
