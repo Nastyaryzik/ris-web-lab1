@@ -51,7 +51,7 @@ export async function bookSlot(id, studentId) {
   if (mockFlags.force500) return { ok: false, status: 500, data: { message: 'Учебная ошибка 500' } }
   const slot = slots.find(s => s.id === id)
   if (!slot) return { ok: false, status: 404, data: { message: `Слот ${id} не найден` } }
-  if (slot.status !== 'New') return { ok: false, status: 409, data: { message: `Слот ${slot.number} не свободен (статус ${slot.status})` } }
+  if (slot.status !== 'New' || slot.studentId !== null) return { ok: false, status: 409, data: { message: `Слот ${slot.number} уже занят или недоступен` } }
   slot.studentId = studentId
   // Назначение не меняет статус: это отдельный PATCH /status.
   return { ok: true, status: 200, data: { ...slot } }
