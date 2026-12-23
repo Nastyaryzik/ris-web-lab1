@@ -39,7 +39,7 @@ export async function getSlots() {
   if (mockFlags.force500) return { ok: false, status: 500, data: { message: 'Учебная ошибка 500' } }
   const visible = user.role === 'Teacher'
     ? slots.filter(s => s.teacherId === user.id)
-    : slots.filter(s => s.status === 'New' || s.studentId === user.id)
+    : slots.filter(s => s.studentId === user.id || (s.status === 'New' && s.studentId === null))
   return { ok: true, status: 200, data: visible.map(s => ({ ...s })) }
 }
 
