@@ -39,7 +39,14 @@ async function load() {
 }
 
 async function onBook(slot) {
-  await withRowAction(slot.id, () => bookSlot(slot.id, user.value.id))
+  await withRowAction(slot.id, async () => {
+    // Назначение студента и смена статуса — два отдельных действия API.
+    await bookSlot(slot.id, user.value.id)
+    await changeStatus(slot.id, 'InProgress')
+  })
+}
+async function onConfirmBooking(slot) {
+  await withRowAction(slot.id, () => changeStatus(slot.id, 'InProgress'))
 }
 async function onCancelBooking(slot) {
   await withRowAction(slot.id, () => changeStatus(slot.id, 'New'))
@@ -115,7 +122,9 @@ onMounted(load)
 
       <SlotTable v-else :items="filteredItems" :disciplines="disciplines">
         <template #actions="{ item }">
-          <button v-if="user?.role === 'Student' && item.status === 'New'"
+          <button v-if="user?.role === 'Student' && item.status === 'New' && item.studentId === user.id"
+            type="button" class="small-button primary-button" :disabled="busyId === item.id" @click="onConfirmBooking(item)">Подтвердить запись</button>
+          <button v-else-if="user?.role === 'Student' && item.status === 'New'"
             type="button" class="small-button primary-button" :disabled="busyId === item.id" @click="onBook(item)">Записаться</button>
           <button v-else-if="user?.role === 'Student' && item.status === 'InProgress' && item.studentId === user.id"
             type="button" class="small-button secondary-button" :disabled="busyId === item.id" @click="onCancelBooking(item)">Отменить запись</button>
