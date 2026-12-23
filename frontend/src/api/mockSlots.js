@@ -53,7 +53,7 @@ export async function bookSlot(id, studentId) {
   if (!slot) return { ok: false, status: 404, data: { message: `Слот ${id} не найден` } }
   if (slot.status !== 'New') return { ok: false, status: 409, data: { message: `Слот ${slot.number} не свободен (статус ${slot.status})` } }
   slot.studentId = studentId
-  slot.status = 'InProgress'
+  // Назначение не меняет статус: это отдельный PATCH /status.
   return { ok: true, status: 200, data: { ...slot } }
 }
 
@@ -65,10 +65,10 @@ export async function changeStatus(id, status) {
   const slot = slots.find(s => s.id === id)
   if (!slot) return { ok: false, status: 404, data: { message: `Слот ${id} не найден` } }
   if (user.role === 'Teacher' && slot.teacherId !== user.id) return { ok: false, status: 403, data: { message: 'Преподаватель меняет статус только своих слотов' } }
-  if (user.role === 'Student' && (slot.studentId !== user.id || status !== 'New')) return { ok: false, status: 403, data: { message: 'Студент может отменить только собственную запись' } }
+  if (user.role === 'Student' && (slot.studentId !== user.id || !['InProgress', 'New'].includes(status))) return { ok: false, status: 403, data: { message: 'Студент может изменить статус только собственной записи' } }
   if (user.role !== 'Teacher' && user.role !== 'Student') return { ok: false, status: 403, data: { message: 'Роль не позволяет менять статус слота' } }
-  const allowed = { New: ['Cancelled'], InProgress: ['Closed', 'Cancelled', 'New'], Closed: [], Cancelled: [] }
-  if (status === 'InProgress') return { ok: false, status: 409, data: { message: 'Статус InProgress задаётся только через запись студента' } }
+  const allowed = { New: ['InProgress', 'Cancelled'], InProgress: ['Closed', 'Cancelled', 'New'], Closed: [], Cancelled: [] }
+  if (status === 'InProgress' && user.role !== 'Student') return { ok: false, status: 409, data: { message: 'Статус InProgress устанавливает записавшийся студент' } }
   if (!allowed[slot.status].includes(status)) return { ok: false, status: 409, data: { message: `Переход ${slot.status} → ${status} запрещён правилами процесса` } }
   if (slot.status === 'InProgress' && status === 'New') slot.studentId = null
   slot.status = status
