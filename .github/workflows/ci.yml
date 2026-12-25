@@ -333,6 +333,9 @@ jobs:
             http://127.0.0.1:5001/api/auth/login)
           test "$(echo "$sql_student" | jq -r .role)" = "Student"
           sql_slots=$(curl -fsS -b "$SQL_COOKIE" http://127.0.0.1:5001/api/slots)
-          test "$(echo "$sql_slots" | jq 'length')" = "4"
+          # В seed.sql только одна консультация назначена этому студенту;
+          # остальные свободные слоты уже прошли и не должны отображаться.
+          test "$(echo "$sql_slots" | jq 'length')" = "1"
+          test "$(echo "$sql_slots" | jq '[.[] | select(.studentId != null)] | length')" = "1"
           echo "Lab 9 SQL scripts and seed password hash passed."
           
