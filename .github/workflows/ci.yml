@@ -180,6 +180,19 @@ jobs:
           student_id=$(echo "$student" | jq -r .id)
           test "$(echo "$student" | jq -r .role)" = "Student"
 
+          # Истёкший свободный слот нельзя увидеть в списке студента или забронировать.
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots -c \
+            "UPDATE slots SET starts_at = now() - interval '1 hour', ends_at = now() - interval '30 minutes' WHERE id = $slot_id" >/dev/null
+          visible_slots=$(curl -fsS -b "$COOKIE" http://127.0.0.1:5000/api/slots)
+          test "$(echo "$visible_slots" | jq --argjson id "$slot_id" '[.[] | select(.id == $id)] | length')" = "0"
+          code=$(curl -sS -o "$RUNNER_TEMP/past-slot.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"studentId\":$student_id}" \
+            "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$code" = "409"
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots -c \
+            "UPDATE slots SET starts_at = '$future', ends_at = '$future_end' WHERE id = $slot_id" >/dev/null
+
           code=$(curl -sS -o "$RUNNER_TEMP/student-create.json" -w '%{http_code}' \
             -b "$COOKIE" -H 'Content-Type: application/json' \
             -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"Student forbidden test\",\"disciplineId\":1}" \
