@@ -4,39 +4,29 @@ using backend.Data;
 using backend.Models;
 using Microsoft.EntityFrameworkCore;
 
-/// <summary>
-/// Хранилище слотов на EF Core + PostgreSQL (замена InMemorySlotStore из ЛР7–8).
-/// Интерфейс ISlotStore прежний, поэтому контроллер и сервис не меняются.
-/// После перезапуска сервера данные остаются в базе (рестарт-тест ЛР10).
-/// </summary>
 public class EfSlotStore : ISlotStore
 {
     private readonly AppDbContext _db;
 
-    public EfSlotStore(AppDbContext db)
-    {
-        _db = db;
-    }
+    public EfSlotStore(AppDbContext db) => _db = db;
 
-    public IReadOnlyList<Slot> GetAll()
-    {
-        return _db.Slots.AsNoTracking().OrderBy(s => s.Id).ToList();
-    }
+    public IReadOnlyList<Slot> GetAll() =>
+        _db.Slots.AsNoTracking().OrderBy(s => s.Id).ToList();
 
-    public Slot? GetById(int id)
-    {
-        return _db.Slots.FirstOrDefault(s => s.Id == id);
-    }
+    public Slot? GetById(int id) => _db.Slots.FirstOrDefault(s => s.Id == id);
 
     public Slot Add(Slot slot)
     {
+        // number уникален и обязателен, поэтому нельзя сначала вставлять пустую строку,
+        // а затем менять её: второй INSERT с пустым number нарушил бы UNIQUE.
+        using var transaction = _db.Database.BeginTransaction();
+        slot.Number = $"TMP-{Guid.NewGuid():N}"[..32];
         _db.Slots.Add(slot);
-        _db.SaveChanges(); // PostgreSQL присваивает машинный id
-
-        // Требование ТЗ №8: человеческий номер CON-2026-001 из присвоенного id.
-        slot.Number = $"CON-{slot.DateTime.Year}-{slot.Id:D3}";
         _db.SaveChanges();
 
+        slot.Number = $"CON-{slot.DateTime.Year}-{slot.Id:D3}";
+        _db.SaveChanges();
+        transaction.Commit();
         return slot;
     }
 
@@ -45,5 +35,27 @@ public class EfSlotStore : ISlotStore
         _db.Slots.Update(slot);
         _db.SaveChanges();
         return slot;
+    }
+
+    public bool DisciplineExists(int disciplineId) =>
+        _db.Disciplines.Any(discipline => discipline.Id == disciplineId);
+
+    public bool TryBook(int id, int studentId)
+    {
+        // Условный UPDATE не допускает двойного назначения одному слоту.
+        // Смена статуса выполняется отдельным PATCH /status.
+        var changed = _db.Slots
+            .Where(slot => slot.Id == id && slot.Status == "New" && slot.StudentId == null)
+            .ExecuteUpdate(update => update
+                .SetProperty(slot => slot.StudentId, studentId));
+
+        if (changed == 1)
+        {
+            // ExecuteUpdate не синхронизирует EF ChangeTracker.
+            _db.ChangeTracker.Clear();
+            return true;
+        }
+
+        return false;
     }
 }

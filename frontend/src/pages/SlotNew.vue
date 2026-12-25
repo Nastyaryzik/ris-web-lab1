@@ -1,117 +1,133 @@
 <script setup>
-// Страница создания слота (преподаватель). Преподаватель берётся из сессии —
-// поле teacherId из тела запроса больше не нужно (ЛР11): слот создаётся
-// от имени вошедшего. id, number и status назначает сервер.
-import { ref, watch } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { createSlot, setForce500 } from '../api/slots.js'
+import { createSlot } from '../api/slots.js'
+import { getDisciplines } from '../api/disciplines.js'
 
 const router = useRouter()
-
-const form = ref({
-  dateTime: '',
-  disciplineId: 0
-})
-
+const disciplines = ref([])
+const loadingDisciplines = ref(true)
+const disciplineError = ref('')
+const form = ref({ dateTime: '', endDateTime: '', description: '', disciplineId: '' })
 const errors = ref({})
 const formError = ref('')
 const isSubmitting = ref(false)
 
-// Учебный флаг для демонстрации отказа 500 в режиме mock (ЛР6, шаг G).
-const force500 = ref(false)
-watch(force500, (value) => setForce500(value))
+onMounted(async () => {
+  try {
+    disciplines.value = await getDisciplines()
+  } catch (error) {
+    disciplineError.value = error.status === 401
+      ? 'Войдите в систему, чтобы создать слот.'
+      : 'Не удалось загрузить справочник дисциплин. Проверьте подключение к API.'
+  } finally {
+    loadingDisciplines.value = false
+  }
+})
 
 function validate() {
   const next = {}
-  let ok = true
+  const start = new Date(form.value.dateTime)
+  const end = new Date(form.value.endDateTime)
 
-  const dt = new Date(form.value.dateTime)
-  if (!form.value.dateTime || Number.isNaN(dt.getTime())) {
-    next.dateTime = 'Укажите дату и время консультации'
-    ok = false
-  } else if (dt.getTime() <= Date.now()) {
-    next.dateTime = 'Дата и время должны быть в будущем'
-    ok = false
+  if (!form.value.dateTime || Number.isNaN(start.getTime())) {
+    next.dateTime = 'Укажите дату и время начала консультации.'
+  } else if (start.getTime() <= Date.now()) {
+    next.dateTime = 'Начало консультации должно быть в будущем.'
   }
 
-  if (!Number.isInteger(form.value.disciplineId) || form.value.disciplineId <= 0) {
-    next.disciplineId = 'Дисциплина: целое число больше нуля'
-    ok = false
+  if (!form.value.endDateTime || Number.isNaN(end.getTime())) {
+    next.endDateTime = 'Укажите дату и время окончания консультации.'
+  } else if (!Number.isNaN(start.getTime()) && end.getTime() <= start.getTime()) {
+    next.endDateTime = 'Окончание должно быть позже начала.'
+  }
+
+  if (form.value.description.trim().length < 10) {
+    next.description = 'Описание должно содержать не менее 10 символов.'
+  } else if (form.value.description.trim().length > 500) {
+    next.description = 'Описание не должно превышать 500 символов.'
+  }
+
+  const disciplineId = Number(form.value.disciplineId)
+  if (!Number.isInteger(disciplineId) || !disciplines.value.some(d => d.id === disciplineId)) {
+    next.disciplineId = 'Выберите дисциплину из списка.'
   }
 
   errors.value = next
-  return ok
+  return Object.keys(next).length === 0
 }
 
 async function onCreate() {
-  if (!validate()) return          // клиентская проверка: отказ до запроса
-  if (isSubmitting.value) return   // защита от двойного submit
-
+  if (isSubmitting.value || !validate()) return
   isSubmitting.value = true
   formError.value = ''
   try {
-    // Созданный объект берём целиком из ответа: id, number, status: 'New'
     await createSlot({
-      dateTime: form.value.dateTime,
-      disciplineId: form.value.disciplineId
+      dateTime: new Date(form.value.dateTime).toISOString(),
+      endDateTime: new Date(form.value.endDateTime).toISOString(),
+      description: form.value.description.trim(),
+      disciplineId: Number(form.value.disciplineId)
     })
-    form.value = { dateTime: '', disciplineId: 0 }
-    router.push('/')               // список заново загрузится при входе на '/'
-  } catch (e) {
-    formError.value = e.kind === 'network'
-      ? 'Нет связи с сервером'
-      : e.status === 401
-        ? 'Требуется вход'
-        : e.status === 403
-          ? 'Слоты создаёт преподаватель'
-          : e.status === 400
-            ? 'Проверьте поля формы'
-            : 'Сервер не смог обработать запрос'
+    router.push('/')
+  } catch (error) {
+    formError.value = error.kind === 'network'
+      ? 'Нет связи с сервером. Проверьте, что API запущен.'
+      : error.status === 401
+        ? 'Сессия завершилась. Войдите снова.'
+        : error.status === 403
+          ? 'Создавать слоты может только преподаватель.'
+          : error.status === 400
+            ? 'Проверьте даты, описание и выбранную дисциплину.'
+            : 'Не удалось создать слот. Попробуйте ещё раз.'
   } finally {
-    isSubmitting.value = false     // кнопка разблокируется при любом исходе
+    isSubmitting.value = false
   }
 }
 </script>
 
 <template>
-  <section>
-    <h1>Новый слот консультации</h1>
-    <form @submit.prevent="onCreate">
-      <label for="dateTime">Дата и время консультации</label>
-      <input id="dateTime" name="dateTime" type="datetime-local" v-model="form.dateTime" autofocus>
+  <section class="page-card">
+    <div class="page-heading">
+      <p class="eyebrow">РАСПИСАНИЕ КОНСУЛЬТАЦИЙ</p>
+      <h1>Создание слота</h1>
+      <p class="page-description">Укажите дисциплину, время и краткое описание консультации.</p>
+    </div>
+
+    <p v-if="loadingDisciplines" class="hint">Загружаем дисциплины…</p>
+    <p v-else-if="disciplineError" class="form-error" role="alert">{{ disciplineError }}</p>
+
+    <form v-else @submit.prevent="onCreate" class="slot-form">
+      <label for="dateTime">Дата и время начала</label>
+      <input id="dateTime" name="dateTime" type="datetime-local" v-model="form.dateTime" required>
       <p class="field-error" role="alert">{{ errors.dateTime }}</p>
 
-      <label for="disciplineId">Дисциплина (id из справочника)</label>
-      <input id="disciplineId" name="disciplineId" type="number" min="1" v-model.number="form.disciplineId">
+      <label for="endDateTime">Дата и время окончания</label>
+      <input id="endDateTime" name="endDateTime" type="datetime-local" v-model="form.endDateTime" required>
+      <p class="field-error" role="alert">{{ errors.endDateTime }}</p>
+
+      <label for="disciplineId">Дисциплина</label>
+      <select id="disciplineId" name="disciplineId" v-model="form.disciplineId" required>
+        <option value="" disabled>Выберите дисциплину</option>
+        <option v-for="discipline in disciplines" :key="discipline.id" :value="String(discipline.id)">
+          {{ discipline.name }}
+        </option>
+      </select>
       <p class="field-error" role="alert">{{ errors.disciplineId }}</p>
 
-      <label class="dev-flag">
-        <input type="checkbox" v-model="force500">
-        учебный флаг mock: force500 → «сервер» отвечает 500
-      </label>
+      <label for="description">Описание консультации</label>
+      <textarea id="description" name="description" v-model="form.description"
+        maxlength="500" minlength="10" rows="4" required
+        placeholder="Например: разбор лабораторной работы и ответы на вопросы по теме." />
+      <p class="field-error" role="alert">{{ errors.description }}</p>
 
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
-      <button type="submit" :disabled="isSubmitting">
-        {{ isSubmitting ? 'Создаём…' : 'Создать' }}
-      </button>
+      <div class="form-actions">
+        <button type="submit" class="primary-button" :disabled="isSubmitting || disciplines.length === 0">
+          {{ isSubmitting ? 'Создаём…' : 'Создать слот' }}
+        </button>
+        <button type="button" class="secondary-button" @click="router.push('/')">Отмена</button>
+      </div>
     </form>
   </section>
 </template>
-
-<style scoped>
-.dev-flag {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 400;
-  font-size: 0.9rem;
-  color: #5b6472;
-  margin-top: 0.8rem;
-}
-
-.dev-flag input {
-  width: 1rem;
-  height: 1rem;
-}
-</style>

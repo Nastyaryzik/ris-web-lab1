@@ -3,206 +3,141 @@ namespace backend.Services;
 using backend.Dtos;
 using backend.Models;
 
-/// <summary>
-/// Реализация правил процесса (хранилище — EF Core с ЛР10).
-/// Роли из ТЗ ЛР1: Преподаватель и Студент.
-/// 401 отдаёт контроллер (личность не установлена),
-/// 403 — здесь (личность известна, действие запрещено).
-/// </summary>
 public class SlotService : ISlotService
 {
     public const string RoleTeacher = "Teacher";
     public const string RoleStudent = "Student";
-
     private readonly ISlotStore _store;
 
-    public SlotService(ISlotStore store)
-    {
-        _store = store;
-    }
+    public SlotService(ISlotStore store) => _store = store;
 
-    // Просмотр списка: преподаватель — только свои слоты;
-    // студент — свободные слоты всех преподавателей + свои записи.
     public IReadOnlyList<Slot> GetAll(AppUser actor)
     {
         var all = _store.GetAll();
         if (actor.Role == RoleTeacher)
-        {
-            return all.Where(s => s.TeacherId == actor.Id).ToList();
-        }
-        return all.Where(s => s.Status == "New" || s.StudentId == actor.Id).ToList();
+            return all.Where(slot => slot.TeacherId == actor.Id).ToList();
+        return all.Where(slot => slot.StudentId == actor.Id ||
+            (slot.Status == "New" && slot.StudentId is null && slot.DateTime > DateTime.UtcNow)).ToList();
     }
 
     public Slot GetById(int id, AppUser actor)
     {
-        var slot = _store.GetById(id);
-        if (slot is null)
-        {
-            throw new NotFoundException($"Слот {id} не найден");
-        }
+        var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
         EnsureCanSee(slot, actor);
         return slot;
     }
 
-    // Создаёт слот только преподаватель; он создаёт его от своего имени:
-    // teacherId берётся из вошедшего пользователя, а не из тела запроса.
     public Slot Create(CreateSlotRequest request, AppUser actor)
     {
         if (actor.Role != RoleTeacher)
-        {
             throw new ForbiddenException("Слоты создаёт преподаватель");
-        }
-        if (request.DisciplineId <= 0)
-        {
-            throw new ValidationException("disciplineId: целое число больше нуля");
-        }
+        if (request.DisciplineId <= 0 || !_store.DisciplineExists(request.DisciplineId))
+            throw new ValidationException("disciplineId: выберите существующую дисциплину из справочника");
         if (request.DateTime is null)
-        {
             throw new ValidationException("dateTime: обязателен");
-        }
-        if (request.DateTime.Value <= System.DateTime.Now)
-        {
-            throw new ValidationException("dateTime: дата и время консультации должны быть в будущем");
-        }
+
+        var startsAt = NormalizeUtc(request.DateTime.Value);
+        var endsAt = request.EndDateTime is null
+            ? startsAt.AddMinutes(30)
+            : NormalizeUtc(request.EndDateTime.Value);
+
+        if (startsAt <= DateTime.UtcNow)
+            throw new ValidationException("dateTime: дата и время начала должны быть в будущем");
+        if (endsAt <= startsAt)
+            throw new ValidationException("endDateTime: время окончания должно быть позже времени начала");
+        var description = request.Description?.Trim() ?? string.Empty;
+        if (description.Length < 10 || description.Length > 500)
+            throw new ValidationException("description: от 10 до 500 символов");
 
         var slot = new Slot
         {
-            Status = "New", // статус назначает сервер, клиент его не присылает
-            DateTime = request.DateTime.Value,
+            Status = "New",
+            DateTime = startsAt,
+            EndDateTime = endsAt,
+            Description = description,
             DisciplineId = request.DisciplineId,
             TeacherId = actor.Id,
             StudentId = null
         };
-
-        _store.Add(slot); // хранилище присваивает машинный id
-
-        // Требование ТЗ №8: человеческий номер присваивается автоматически (CON-2026-001)
+        _store.Add(slot);
         slot.Number = $"CON-{slot.DateTime.Year}-{slot.Id:D3}";
-
         return slot;
     }
 
-    // Записаться может только студент и только на себя (studentId = свой id).
+    private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
+
+    // PATCH /student назначает студента, но не меняет статус.
     public Slot BookStudent(int id, BookSlotRequest request, AppUser actor)
     {
         if (actor.Role != RoleStudent)
-        {
             throw new ForbiddenException("Записаться на слот может студент");
-        }
         if (request.StudentId != actor.Id)
-        {
             throw new ForbiddenException("Записать на слот можно только себя");
-        }
 
-        var slot = GetById(id, actor);
-
-        // Требование ТЗ №9: запрещено записываться на уже занятый слот.
-        if (slot.Status != "New")
-        {
-            throw new ConflictException($"Слот {slot.Number} не свободен (статус {slot.Status}), запись невозможна");
-        }
-
-        slot.StudentId = actor.Id;
-        slot.Status = "InProgress"; // New → InProgress: студент записан
-        return _store.Update(slot);
+        // При попытке записаться на уже занятый слот возвращаем 409,
+        // а не 403 из проверки видимости чужой записи.
+        var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
+        if (slot.Status != "New" || slot.StudentId is not null)
+            throw new ConflictException($"Слот {slot.Number} уже занят или недоступен");
+        if (slot.DateTime <= DateTime.UtcNow)
+            throw new ConflictException($"Время записи на слот {slot.Number} уже прошло");
+        if (!_store.TryBook(id, actor.Id))
+            throw new ConflictException("Слот уже занят другим студентом. Обновите список и выберите другое время.");
+        return _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
     }
 
-    // Смена статуса: преподаватель — на своих слотах (Closed/Cancelled),
-    // студент — отмена своей записи (InProgress → New).
     public Slot ChangeStatus(int id, UpdateStatusRequest request, AppUser actor)
     {
         var status = request.Status?.Trim();
         var allowed = new[] { "New", "InProgress", "Closed", "Cancelled" };
         if (string.IsNullOrEmpty(status) || !allowed.Contains(status))
-        {
             throw new ValidationException("status: одно из значений New, InProgress, Closed, Cancelled");
-        }
 
-        var slot = _store.GetById(id);
-        if (slot is null)
-        {
-            throw new NotFoundException($"Слот {id} не найден");
-        }
-
+        var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
         if (actor.Role == RoleTeacher)
         {
-            // Преподаватель меняет статус только своих слотов (ТЗ, таблица ролей)
             if (slot.TeacherId != actor.Id)
-            {
                 throw new ForbiddenException("Преподаватель меняет статус только своих слотов");
-            }
+            if (status == "InProgress")
+                throw new ConflictException("Статус InProgress устанавливает записавшийся студент отдельным PATCH /status");
         }
         else if (actor.Role == RoleStudent)
         {
-            // Студент может только отменить свою запись
             if (slot.StudentId != actor.Id)
-            {
-                throw new ForbiddenException("Отменить можно только свою запись");
-            }
-            if (status != "New")
-            {
-                throw new ForbiddenException("Студент может только отменить свою запись (статус New)");
-            }
+                throw new ForbiddenException("Менять статус можно только у собственной записи");
+            if (status != "InProgress" && status != "New")
+                throw new ForbiddenException("Студент может подтвердить запись или отменить её");
         }
-        else
-        {
-            throw new ForbiddenException("Роль не позволяет менять статус слота");
-        }
-
-        // Правило курса: нельзя перевести в InProgress напрямую без исполнителя —
-        // запись студента выполняет только PATCH /{id}/student. Отказ 409, не 400.
-        if (status == "InProgress")
-        {
-            throw new ConflictException("Статус InProgress задаётся только через PATCH /api/slots/{id}/student");
-        }
+        else throw new ForbiddenException("Роль не позволяет менять статус слота");
 
         var allowedTransitions = new Dictionary<string, string[]>
         {
-            // New → Cancelled: преподаватель отменяет свободный слот.
-            ["New"] = new[] { "Cancelled" },
-            // InProgress → Closed: консультация проведена;
-            // InProgress → Cancelled: преподаватель отменяет слот;
-            // InProgress → New: студент отменил свою запись (студент отвязывается).
+            ["New"] = new[] { "InProgress", "Cancelled" },
             ["InProgress"] = new[] { "Closed", "Cancelled", "New" },
-            // Конечные статусы: переходов нет.
             ["Closed"] = Array.Empty<string>(),
             ["Cancelled"] = Array.Empty<string>()
         };
-
         if (!allowedTransitions[slot.Status].Contains(status))
-        {
             throw new ConflictException($"Переход {slot.Status} → {status} запрещён правилами процесса");
-        }
 
-        if (slot.Status == "InProgress" && status == "New")
-        {
-            // Отмена записи: студент отвязывается от слота (ТЗ, критерий 3)
-            slot.StudentId = null;
-        }
-
+        if (slot.Status == "InProgress" && status == "New") slot.StudentId = null;
         slot.Status = status;
         return _store.Update(slot);
     }
 
     private void EnsureCanSee(Slot slot, AppUser actor)
     {
-        if (actor.Role == RoleTeacher)
-        {
-            if (slot.TeacherId != actor.Id)
-            {
-                throw new ForbiddenException("Преподаватель видит только свои слоты");
-            }
-        }
-        else if (actor.Role == RoleStudent)
-        {
-            if (slot.Status != "New" && slot.StudentId != actor.Id)
-            {
-                throw new ForbiddenException("Студент видит свободные слоты и свои записи");
-            }
-        }
-        else
-        {
+        if (actor.Role == RoleTeacher && slot.TeacherId != actor.Id)
+            throw new ForbiddenException("Преподаватель видит только свои слоты");
+        if (actor.Role == RoleStudent && slot.StudentId != actor.Id &&
+            (slot.Status != "New" || slot.StudentId is not null))
+            throw new ForbiddenException("Студент видит свободные слоты и собственные записи");
+        if (actor.Role != RoleTeacher && actor.Role != RoleStudent)
             throw new ForbiddenException("Роль не позволяет просматривать слот");
-        }
     }
 }

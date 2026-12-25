@@ -1,0 +1,341 @@
+name: Build and integration checks
+
+on:
+  push:
+    branches: [main, fix/lab-8-13-review]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build Vue application
+        working-directory: frontend
+        run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: consultation_slots
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d consultation_slots"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      ConnectionStrings__Default: Host=localhost;Port=5432;Database=consultation_slots;Username=postgres;Password=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore backend
+        run: dotnet restore backend/backend.csproj
+      - name: Build backend
+        run: dotnet build backend/backend.csproj --configuration Release --no-restore
+      - name: Install EF Core CLI
+        run: |
+          dotnet tool install --global dotnet-ef --version 8.0.11
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Apply PostgreSQL migrations
+        run: dotnet ef database update --project backend/backend.csproj
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run API and PostgreSQL integration smoke tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'status=$?; echo "ERROR: integration smoke test failed at line ${BASH_LINENO[0]} (exit ${status})"; echo "--- API log ---"; cat "$API_LOG"; exit "$status"' ERR
+
+          COOKIE="$RUNNER_TEMP/cookies.txt"
+          API_LOG="$RUNNER_TEMP/api.log"
+          API_PID=""
+          SQL_API_PID=""
+          touch "$COOKIE"
+
+          start_api() {
+            dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5000 > "$API_LOG" 2>&1 &
+            API_PID=$!
+            for attempt in {1..30}; do
+              if curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1 && kill -0 "$API_PID" 2>/dev/null; then
+                sleep 1
+                if kill -0 "$API_PID" 2>/dev/null; then
+                  return 0
+                fi
+              fi
+              if ! kill -0 "$API_PID" 2>/dev/null; then
+                cat "$API_LOG"
+                return 1
+              fi
+              sleep 2
+            done
+            cat "$API_LOG"
+            return 1
+          }
+
+          stop_api() {
+            if [[ -n "$API_PID" ]]; then
+              kill "$API_PID" 2>/dev/null || true
+              wait "$API_PID" 2>/dev/null || true
+              API_PID=""
+            fi
+            # Дождаться освобождения порта перед повторным запуском Kestrel.
+            for attempt in {1..10}; do
+              if ! curl -fsS http://127.0.0.1:5000/health >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "API did not stop cleanly on port 5000"
+            return 1
+          }
+          cleanup() {
+            stop_api
+            if [[ -n "$SQL_API_PID" ]]; then
+              kill "$SQL_API_PID" 2>/dev/null || true
+              wait "$SQL_API_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          start_api
+          curl -fsS http://127.0.0.1:5000/health | grep -q 'ok'
+
+          # Преподаватель входит и создаёт первый слот.
+          teacher=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"smirnova","password":"teacher123"}' \
+            http://127.0.0.1:5000/api/auth/login)
+          test "$(echo "$teacher" | jq -r .role)" = "Teacher"
+
+          future=$(date -u -d '+2 days' '+%Y-%m-%dT14:00:00Z')
+          future_end=$(date -u -d '+2 days 14:30' '+%Y-%m-%dT14:30:00Z')
+          slot=$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"<script>alert(1)</script>\",\"disciplineId\":1}" \
+            http://127.0.0.1:5000/api/slots)
+          slot_id=$(echo "$slot" | jq -r .id)
+          slot_number=$(echo "$slot" | jq -r .number)
+          test "$slot_id" != "null"
+          echo "$slot_number" | grep -Eq '^CON-[0-9]{4}-[0-9]{3,}$'
+          test "$(echo "$slot" | jq -r .status)" = "New"
+          test "$(echo "$slot" | jq -r .description)" = "<script>alert(1)</script>"
+          test "$(echo "$slot" | jq -r .endDateTime)" != "null"
+
+          # Некорректный интервал должен быть отклонён сервером.
+          code=$(curl -sS -o "$RUNNER_TEMP/invalid-range.json" -w '%{http_code}' \
+            -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future\",\"description\":\"Тест\",\"disciplineId\":1}" \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "400"
+
+          # Проверяем справочник, валидацию и запрет для преподавателя назначать студента.
+          curl -fsS -b "$COOKIE" http://127.0.0.1:5000/api/disciplines | jq -e 'length >= 1' >/dev/null
+          code=$(curl -sS -o "$RUNNER_TEMP/invalid.json" -w '%{http_code}' \
+            -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future\",\"disciplineId\":0}" \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "400"
+
+          # Короткое описание (меньше 10 символов) должно быть отклонено.
+          code=$(curl -sS -o "$RUNNER_TEMP/short-description.json" -w '%{http_code}' \
+            -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"short\",\"disciplineId\":1}" \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "400"
+
+          code=$(curl -sS -o "$RUNNER_TEMP/teacher-book.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d '{"studentId":3}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$code" = "403"
+
+          # Студент входит, получает свой id и записывается на слот.
+          student=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"kalosha","password":"student123"}' \
+            http://127.0.0.1:5000/api/auth/login)
+          student_id=$(echo "$student" | jq -r .id)
+          test "$(echo "$student" | jq -r .role)" = "Student"
+
+          # Истёкший свободный слот нельзя увидеть в списке студента или забронировать.
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots -c \
+            "UPDATE slots SET starts_at = now() - interval '1 hour', ends_at = now() - interval '30 minutes' WHERE id = $slot_id" >/dev/null
+          visible_slots=$(curl -fsS -b "$COOKIE" http://127.0.0.1:5000/api/slots)
+          test "$(echo "$visible_slots" | jq --argjson id "$slot_id" '[.[] | select(.id == $id)] | length')" = "0"
+          code=$(curl -sS -o "$RUNNER_TEMP/past-slot.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"studentId\":$student_id}" \
+            "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$code" = "409"
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots -c \
+            "UPDATE slots SET starts_at = '$future', ends_at = '$future_end' WHERE id = $slot_id" >/dev/null
+
+          code=$(curl -sS -o "$RUNNER_TEMP/student-create.json" -w '%{http_code}' \
+            -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"Student forbidden test\",\"disciplineId\":1}" \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "403"
+
+          assigned=$(curl -fsS -X PATCH -b "$COOKIE" \
+            -H 'Content-Type: application/json' -d "{\"studentId\":$student_id}" \
+            "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$(echo "$assigned" | jq -r .status)" = "New"
+          test "$(echo "$assigned" | jq -r .studentId)" = "$student_id"
+
+          # Отдельный PATCH переводит назначенный слот в InProgress.
+          booked=$(curl -fsS -X PATCH -b "$COOKIE" \
+            -H 'Content-Type: application/json' -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/status")
+          test "$(echo "$booked" | jq -r .status)" = "InProgress"
+          test "$(echo "$booked" | jq -r .studentId)" = "$student_id"
+
+          code=$(curl -sS -o "$RUNNER_TEMP/double-book.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"studentId\":$student_id}" \
+            "http://127.0.0.1:5000/api/slots/$slot_id/student")
+          test "$code" = "409"
+
+          code=$(curl -sS -o "$RUNNER_TEMP/student-status.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/status")
+          test "$code" = "409"
+
+          # Преподаватель не может напрямую назначить InProgress, но может закрыть свою консультацию.
+          teacher=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"smirnova","password":"teacher123"}' \
+            http://127.0.0.1:5000/api/auth/login)
+          code=$(curl -sS -o "$RUNNER_TEMP/teacher-status.json" -w '%{http_code}' \
+            -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/status")
+          test "$code" = "409"
+          closed=$(curl -fsS -X PATCH -b "$COOKIE" \
+            -H 'Content-Type: application/json' -d '{"status":"Closed"}' \
+            "http://127.0.0.1:5000/api/slots/$slot_id/status")
+          test "$(echo "$closed" | jq -r .status)" = "Closed"
+
+          # Второй слот: студент записывается и отменяет свою запись.
+          future2=$(date -u -d '+3 days' '+%Y-%m-%dT15:00:00Z')
+          future2_end=$(date -u -d '+3 days 15:30' '+%Y-%m-%dT15:30:00Z')
+          slot2=$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"dateTime\":\"$future2\",\"endDateTime\":\"$future2_end\",\"description\":\"Вторая тестовая консультация\",\"disciplineId\":2}" \
+            http://127.0.0.1:5000/api/slots)
+          slot2_id=$(echo "$slot2" | jq -r .id)
+          student=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"kalosha","password":"student123"}' \
+            http://127.0.0.1:5000/api/auth/login)
+          student_id=$(echo "$student" | jq -r .id)
+          curl -fsS -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d "{\"studentId\":$student_id}" \
+            "http://127.0.0.1:5000/api/slots/$slot2_id/student" | jq -e '.status == "New"' >/dev/null
+          curl -fsS -X PATCH -b "$COOKIE" -H 'Content-Type: application/json' \
+            -d '{"status":"InProgress"}' \
+            "http://127.0.0.1:5000/api/slots/$slot2_id/status" | jq -e '.status == "InProgress"' >/dev/null
+          cancelled=$(curl -fsS -X PATCH -b "$COOKIE" \
+            -H 'Content-Type: application/json' -d '{"status":"New"}' \
+            "http://127.0.0.1:5000/api/slots/$slot2_id/status")
+          test "$(echo "$cancelled" | jq -r .status)" = "New"
+          test "$(echo "$cancelled" | jq -r .studentId)" = "null"
+
+          # CORS preflight должен разрешать Vue origin с credentials.
+          curl -sS -D "$RUNNER_TEMP/cors-headers.txt" -o /dev/null -X OPTIONS \
+            -H 'Origin: http://localhost:5173' \
+            -H 'Access-Control-Request-Method: GET' \
+            -H 'Access-Control-Request-Headers: content-type' \
+            http://127.0.0.1:5000/api/slots
+          grep -qi '^access-control-allow-origin: http://localhost:5173' "$RUNNER_TEMP/cors-headers.txt"
+          grep -qi '^access-control-allow-credentials: true' "$RUNNER_TEMP/cors-headers.txt"
+
+          # Выход, гостевой 401, затем рестарт API и проверка сохранности PostgreSQL.
+          curl -fsS -X POST -b "$COOKIE" http://127.0.0.1:5000/api/auth/logout >/dev/null
+          code=$(curl -sS -o "$RUNNER_TEMP/guest.json" -w '%{http_code}' \
+            http://127.0.0.1:5000/api/slots)
+          test "$code" = "401"
+
+          stop_api
+          start_api
+          teacher=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"smirnova","password":"teacher123"}' \
+            http://127.0.0.1:5000/api/auth/login)
+          after_restart=$(curl -fsS -b "$COOKIE" "http://127.0.0.1:5000/api/slots/$slot_id")
+          test "$(echo "$after_restart" | jq -r .id)" = "$slot_id"
+          test "$(echo "$after_restart" | jq -r .number)" = "$slot_number"
+          test "$(echo "$after_restart" | jq -r .status)" = "Closed"
+
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots -Atc \
+            "SELECT status FROM slots WHERE id = $slot_id" | grep -qx 'Closed'
+
+          echo "PostgreSQL/API smoke tests passed: slot $slot_id ($slot_number)"
+
+          # Отдельно проверяем SQL-скрипты ЛР9 и hash из seed.sql.
+          PGPASSWORD=postgres createdb -h localhost -U postgres consultation_slots_lab9
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d consultation_slots_lab9 -f db/schema.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d consultation_slots_lab9 -f db/seed.sql
+          PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -f db/queries.sql > "$RUNNER_TEMP/lab9-queries.log" 2>&1 || true
+          grep -q 'slots_time_range_check' "$RUNNER_TEMP/lab9-queries.log"
+          grep -q 'ROLLBACK' "$RUNNER_TEMP/lab9-queries.log"
+          test "$(PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -Atc 'SELECT COUNT(*) FROM slots')" = "5"
+          test "$(PGPASSWORD=postgres psql -h localhost -U postgres -d consultation_slots_lab9 -Atc 'SELECT COUNT(DISTINCT status) FROM slots')" = "4"
+
+          # Запускаем API поверх SQL-схемы ЛР9: проверяем, что seed hash
+          # действительно подходит PasswordHasher из ASP.NET Identity.
+          SQL_COOKIE="$RUNNER_TEMP/lab9-cookies.txt"
+          touch "$SQL_COOKIE"
+          ConnectionStrings__Default='Host=localhost;Port=5432;Database=consultation_slots_lab9;Username=postgres;Password=postgres' \
+            dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5001 > "$RUNNER_TEMP/lab9-api.log" 2>&1 &
+          SQL_API_PID=$!
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:5001/health >/dev/null 2>&1; then
+              break
+            fi
+            if ! kill -0 "$SQL_API_PID" 2>/dev/null; then
+              echo "Lab 9 API process exited before becoming healthy."
+              cat "$RUNNER_TEMP/lab9-api.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          if ! curl -fsS http://127.0.0.1:5001/health | grep -q 'ok'; then
+            echo "Lab 9 API did not become healthy."
+            cat "$RUNNER_TEMP/lab9-api.log"
+            exit 1
+          fi
+          sql_student=$(curl -fsS -c "$SQL_COOKIE" -b "$SQL_COOKIE" \
+            -H 'Content-Type: application/json' \
+            -d '{"login":"kalosha","password":"student123"}' \
+            http://127.0.0.1:5001/api/auth/login)
+          test "$(echo "$sql_student" | jq -r .role)" = "Student"
+          sql_slots=$(curl -fsS -b "$SQL_COOKIE" http://127.0.0.1:5001/api/slots)
+          # В seed.sql две консультации назначены этому студенту;
+          # свободные слоты уже прошли и не должны отображаться.
+          test "$(echo "$sql_slots" | jq 'length')" = "2"
+          test "$(echo "$sql_slots" | jq '[.[] | select(.studentId != null)] | length')" = "2"
+          echo "Lab 9 SQL scripts and seed password hash passed."
+          

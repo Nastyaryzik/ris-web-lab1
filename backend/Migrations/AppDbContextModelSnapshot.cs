@@ -107,6 +107,17 @@ namespace backend.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("starts_at");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description")
+                        .HasDefaultValue("");
+
+                    b.Property<DateTime>("EndDateTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
                     b.Property<int>("DisciplineId")
                         .HasColumnType("integer")
                         .HasColumnName("discipline_id");
@@ -147,6 +158,8 @@ namespace backend.Migrations
                     b.ToTable("slots", null, t =>
                         {
                             t.HasCheckConstraint("slots_status_check", "status IN ('New', 'InProgress', 'Closed', 'Cancelled')");
+
+                            t.HasCheckConstraint("slots_time_range_check", "ends_at > starts_at");
 
                             t.HasCheckConstraint("slots_student_not_teacher", "student_id IS NULL OR student_id <> teacher_id");
                         });
