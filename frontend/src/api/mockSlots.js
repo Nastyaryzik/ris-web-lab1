@@ -39,7 +39,7 @@ export async function getSlots() {
   if (mockFlags.force500) return { ok: false, status: 500, data: { message: 'Учебная ошибка 500' } }
   const visible = user.role === 'Teacher'
     ? slots.filter(s => s.teacherId === user.id)
-    : slots.filter(s => s.studentId === user.id || (s.status === 'New' && s.studentId === null))
+    : slots.filter(s => s.studentId === user.id || (s.status === 'New' && s.studentId === null && new Date(s.dateTime).getTime() > Date.now()))
   return { ok: true, status: 200, data: visible.map(s => ({ ...s })) }
 }
 
@@ -52,6 +52,7 @@ export async function bookSlot(id, studentId) {
   const slot = slots.find(s => s.id === id)
   if (!slot) return { ok: false, status: 404, data: { message: `Слот ${id} не найден` } }
   if (slot.status !== 'New' || slot.studentId !== null) return { ok: false, status: 409, data: { message: `Слот ${slot.number} уже занят или недоступен` } }
+  if (new Date(slot.dateTime).getTime() <= Date.now()) return { ok: false, status: 409, data: { message: `Время записи на слот ${slot.number} уже прошло` } }
   slot.studentId = studentId
   // Назначение не меняет статус: это отдельный PATCH /status.
   return { ok: true, status: 200, data: { ...slot } }
