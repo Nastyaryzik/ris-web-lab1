@@ -312,12 +312,21 @@ jobs:
             dotnet backend/bin/Release/net8.0/backend.dll --urls http://127.0.0.1:5001 > "$RUNNER_TEMP/lab9-api.log" 2>&1 &
           SQL_API_PID=$!
           for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:5001/health >/dev/null; then
+            if curl -fsS http://127.0.0.1:5001/health >/dev/null 2>&1; then
               break
+            fi
+            if ! kill -0 "$SQL_API_PID" 2>/dev/null; then
+              echo "Lab 9 API process exited before becoming healthy."
+              cat "$RUNNER_TEMP/lab9-api.log"
+              exit 1
             fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:5001/health | grep -q 'ok'
+          if ! curl -fsS http://127.0.0.1:5001/health | grep -q 'ok'; then
+            echo "Lab 9 API did not become healthy."
+            cat "$RUNNER_TEMP/lab9-api.log"
+            exit 1
+          fi
           sql_student=$(curl -fsS -c "$SQL_COOKIE" -b "$SQL_COOKIE" \
             -H 'Content-Type: application/json' \
             -d '{"login":"kalosha","password":"student123"}' \
