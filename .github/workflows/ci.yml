@@ -67,7 +67,8 @@ jobs:
       - name: Run API and PostgreSQL integration smoke tests
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'status=$?; echo "ERROR: integration smoke test failed at line ${BASH_LINENO[0]} (exit ${status})"; echo "--- API log ---"; cat "$API_LOG"; exit "$status"' ERR
 
           COOKIE="$RUNNER_TEMP/cookies.txt"
           API_LOG="$RUNNER_TEMP/api.log"
