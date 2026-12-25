@@ -16,7 +16,8 @@ public class SlotService : ISlotService
         var all = _store.GetAll();
         if (actor.Role == RoleTeacher)
             return all.Where(slot => slot.TeacherId == actor.Id).ToList();
-        return all.Where(slot => slot.StudentId == actor.Id || (slot.Status == "New" && slot.StudentId is null)).ToList();
+        return all.Where(slot => slot.StudentId == actor.Id ||
+            (slot.Status == "New" && slot.StudentId is null && slot.DateTime > DateTime.UtcNow)).ToList();
     }
 
     public Slot GetById(int id, AppUser actor)
@@ -83,6 +84,8 @@ public class SlotService : ISlotService
         var slot = _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
         if (slot.Status != "New" || slot.StudentId is not null)
             throw new ConflictException($"Слот {slot.Number} уже занят или недоступен");
+        if (slot.DateTime <= DateTime.UtcNow)
+            throw new ConflictException($"Время записи на слот {slot.Number} уже прошло");
         if (!_store.TryBook(id, actor.Id))
             throw new ConflictException("Слот уже занят другим студентом. Обновите список и выберите другое время.");
         return _store.GetById(id) ?? throw new NotFoundException($"Слот {id} не найден");
