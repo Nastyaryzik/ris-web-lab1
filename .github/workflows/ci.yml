@@ -227,8 +227,9 @@ jobs:
 
           # Второй слот: студент записывается и отменяет свою запись.
           future2=$(date -u -d '+3 days' '+%Y-%m-%dT15:00:00Z')
+          future2_end=$(date -u -d '+3 days 15:30' '+%Y-%m-%dT15:30:00Z')
           slot2=$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
-            -d "{\"dateTime\":\"$future2\",\"disciplineId\":2}" \
+            -d "{\"dateTime\":\"$future2\",\"endDateTime\":\"$future2_end\",\"description\":\"Вторая тестовая консультация\",\"disciplineId\":2}" \
             http://127.0.0.1:5000/api/slots)
           slot2_id=$(echo "$slot2" | jq -r .id)
           student=$(curl -fsS -c "$COOKIE" -b "$COOKIE" \
