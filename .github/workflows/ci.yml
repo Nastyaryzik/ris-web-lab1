@@ -182,7 +182,7 @@ jobs:
 
           code=$(curl -sS -o "$RUNNER_TEMP/student-create.json" -w '%{http_code}' \
             -b "$COOKIE" -H 'Content-Type: application/json' \
-            -d "{\"dateTime\":\"$future\",\"disciplineId\":1}" \
+            -d "{\"dateTime\":\"$future\",\"endDateTime\":\"$future_end\",\"description\":\"Student forbidden test\",\"disciplineId\":1}" \
             http://127.0.0.1:5000/api/slots)
           test "$code" = "403"
 
